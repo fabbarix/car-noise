@@ -83,6 +83,40 @@ void main() {
       }
       expect(vad.evaluateProbabilityForTest(0.10), isFalse);
     });
+
+    test('subtracts masked speech bins while preserving cabin noise measurement', () {
+      final dsp = AcousticDsp();
+      // Mix 120 Hz cabin road rumble + loud 1000 Hz simulated voice tone
+      final oneSecBytes = Uint8List(AcousticDsp.sampleRate * 2);
+      final bd = ByteData.sublistView(oneSecBytes);
+      for (int i = 0; i < AcousticDsp.sampleRate; i++) {
+        final road = math.sin(2 * math.pi * 120 * i / AcousticDsp.sampleRate) * 2000;
+        final voice = math.sin(2 * math.pi * 1000 * i / AcousticDsp.sampleRate) * 8000;
+        bd.setInt16(i * 2, (road + voice).round(), Endian.little);
+      }
+
+      // Without subtraction: loud 1 kHz dominates
+      final rawRes = dsp.addPcm16Chunk(oneSecBytes, windowSeconds: 1, voiceOverride: false);
+      expect(rawRes.length, 1);
+
+      // With DTLN-style mask flagging 800-1200 Hz (bins 25..39 of 257) as 95% speech
+      final mask = Float32List(257);
+      for (int b = 25; b <= 39; b++) {
+        mask[b] = 0.95;
+      }
+      dsp.reset();
+      final subRes = dsp.addPcm16Chunk(
+        oneSecBytes,
+        windowSeconds: 1,
+        voiceOverride: true,
+        speechMask257: mask,
+      );
+      expect(subRes.length, 1);
+      expect(subRes.first.voiceSubtracted, isTrue);
+      expect(subRes.first.isVoiceDetected, isFalse); // Measurement continues!
+      expect(subRes.first.dbA, lessThan(rawRes.first.dbA - 10.0));
+      expect(subRes.first.breakdown.tireRoadPct, greaterThan(rawRes.first.breakdown.tireRoadPct));
+    });
   });
 
   group('StillStore & CarProfile', () {

@@ -8,10 +8,12 @@ import 'package:sensors_plus/sensors_plus.dart';
 import '../models/car_profile.dart';
 import 'acoustic_dsp.dart';
 import 'silero_vad_service.dart';
+import 'voice_subtractor_service.dart';
 
 class DriveSensorController extends ChangeNotifier {
   final AcousticDsp _dsp = AcousticDsp();
   final SileroVadService _vad = SileroVadService();
+  final VoiceSubtractorService _voiceSubtractor = VoiceSubtractorService();
   final AudioRecorder _recorder = AudioRecorder();
   Future<void> _audioPipeline = Future<void>.value();
 
@@ -35,6 +37,8 @@ class DriveSensorController extends ChangeNotifier {
     windPct: 0,
   );
   bool _voiceDetected = false;
+  bool _voiceSubtracted = false;
+  int _voiceSubtractedCount = 0;
   int _elapsedSeconds = 0;
 
   final List<AcousticSample> _sessionSamples = [];
@@ -64,6 +68,8 @@ class DriveSensorController extends ChangeNotifier {
   AccelState get accelState => _accelState;
   FrequencyBreakdown get breakdown => _breakdown;
   bool get voiceDetected => _voiceDetected;
+  bool get voiceSubtracted => _voiceSubtracted;
+  int get voiceSubtractedCount => _voiceSubtractedCount;
   int get elapsedSeconds => _elapsedSeconds;
 
   List<AcousticSample> get sessionSamples => List.unmodifiable(_sessionSamples);
@@ -144,6 +150,8 @@ class DriveSensorController extends ChangeNotifier {
     _sessionSamples.clear();
     _ribbonHistory.clear();
     _elapsedSeconds = 0;
+    _voiceSubtracted = false;
+    _voiceSubtractedCount = 0;
     _currentDb = 0.0;
     _hasReading = false;
     _currentSpeedMph = 0.0;
@@ -156,6 +164,7 @@ class DriveSensorController extends ChangeNotifier {
     );
     _dsp.reset();
     await _vad.reset();
+    await _voiceSubtractor.reset();
 
     final started = await _startLiveSensors();
     if (!started) {
@@ -189,6 +198,7 @@ class DriveSensorController extends ChangeNotifier {
     _isRecording = false;
     _isPaused = false;
     _voiceDetected = false;
+    _voiceSubtracted = false;
     _manualVoiceWindows = 0;
     _currentSpeedMph = 0.0;
     _currentGForce = 0.0;
@@ -252,9 +262,11 @@ class DriveSensorController extends ChangeNotifier {
         });
       }
 
-      // Initialize on-device Silero VAD v5 neural speech detector
+      // Initialize on-device Silero VAD v5 + DTLN neural voice subtractor
       await _vad.initialize();
       await _vad.reset();
+      await _voiceSubtractor.initialize();
+      await _voiceSubtractor.reset();
 
       // Always prefer the phone's built-in microphone (never a car/headset Bluetooth mic,
       // which applies aggressive noise cancellation and distorts cabin dB measurements).
@@ -279,6 +291,12 @@ class DriveSensorController extends ChangeNotifier {
           if (!_isRecording || _isPaused) return;
 
           for (final d in decisions) {
+            final speechMask = await _voiceSubtractor.process512Frame(
+              d.pcmBytes,
+              estimateSpeechMask: d.isSpeech,
+            );
+            if (!_isRecording || _isPaused) return;
+
             final results = _dsp.addPcm16Chunk(
               d.pcmBytes,
               windowSeconds: _averagingWindowSeconds,
@@ -286,12 +304,16 @@ class DriveSensorController extends ChangeNotifier {
               forceVoice: _manualVoiceWindows > 0,
               voiceOverride: d.isSpeech,
               speechConfidenceOverride: d.probability,
+              speechMask257: speechMask,
             );
 
             final instantVoice = d.isSpeech || _manualVoiceWindows > 0;
+            final instantSubtracted = speechMask != null && _manualVoiceWindows == 0;
             if (results.isEmpty) {
-              if (instantVoice != _voiceDetected) {
+              if (instantVoice != _voiceDetected ||
+                  instantSubtracted != _voiceSubtracted) {
                 _voiceDetected = instantVoice;
+                _voiceSubtracted = instantSubtracted;
                 notifyListeners();
               }
               continue;
@@ -302,10 +324,12 @@ class DriveSensorController extends ChangeNotifier {
               _currentDb = res.dbA;
               _hasReading = true;
               _breakdown = res.breakdown;
-              _voiceDetected = res.isVoiceDetected;
+              _voiceDetected = res.isVoiceDetected || instantVoice;
+              _voiceSubtracted = res.voiceSubtracted;
+              if (res.voiceSubtracted) _voiceSubtractedCount++;
               if (_manualVoiceWindows > 0) _manualVoiceWindows--;
 
-              _recordSample(now);
+              _recordSample(now, voiceExcluded: res.isVoiceDetected);
             }
           }
         });
@@ -395,7 +419,7 @@ class DriveSensorController extends ChangeNotifier {
     return AccelState.cruise;
   }
 
-  void _recordSample(DateTime now) {
+  void _recordSample(DateTime now, {required bool voiceExcluded}) {
     final sample = AcousticSample(
       timestamp: now,
       dbA: _currentDb,
@@ -404,7 +428,7 @@ class DriveSensorController extends ChangeNotifier {
       accelState: _accelState,
       roadType: _roadType,
       breakdown: _breakdown,
-      voiceExcluded: _voiceDetected,
+      voiceExcluded: voiceExcluded,
       isWet: _isWet,
       acOn: _acOn,
     );
@@ -420,6 +444,7 @@ class DriveSensorController extends ChangeNotifier {
   void dispose() {
     stop(discard: true);
     _vad.dispose();
+    _voiceSubtractor.dispose();
     _recorder.dispose();
     super.dispose();
   }

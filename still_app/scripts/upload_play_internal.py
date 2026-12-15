@@ -41,7 +41,7 @@ def main() -> int:
     creds = service_account.Credentials.from_service_account_file(
         args.key, scopes=SCOPES
     )
-    raw_http = httplib2.Http(timeout=300)
+    raw_http = httplib2.Http(timeout=90)
     raw_http.redirect_codes = set(raw_http.redirect_codes) - {308}
     authed_http = google_auth_httplib2.AuthorizedHttp(creds, http=raw_http)
     service = build(
@@ -57,7 +57,7 @@ def main() -> int:
     media = MediaFileUpload(
         args.aab,
         mimetype="application/octet-stream",
-        chunksize=5 * 1024 * 1024,
+        chunksize=10 * 1024 * 1024,
         resumable=True,
     )
     request = service.edits().bundles().upload(
@@ -65,7 +65,7 @@ def main() -> int:
     )
     bundle = None
     while bundle is None:
-        status, bundle = request.next_chunk(num_retries=3)
+        status, bundle = request.next_chunk(num_retries=5)
         if status:
             print(f"  Upload progress: {int(status.progress() * 100)}%", flush=True)
     version_code = bundle["versionCode"]

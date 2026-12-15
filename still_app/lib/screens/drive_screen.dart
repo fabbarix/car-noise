@@ -342,8 +342,10 @@ class _DriveScreenState extends State<DriveScreen> {
                   children: [
                     Text(
                       ctrl.voiceDetected
-                          ? 'VOICE DETECTED — EXCLUDED'
-                          : 'SPEECH FILTER ACTIVE',
+                          ? (ctrl.voiceSubtracted
+                              ? 'VOICE DETECTED — SUBTRACTING'
+                              : 'VOICE DETECTED — EXCLUDED')
+                          : 'VOICE SUBTRACTION ACTIVE',
                       style: StillTheme.eyebrow(
                         color: ctrl.voiceDetected
                             ? StillColors.voiceAccent
@@ -352,8 +354,10 @@ class _DriveScreenState extends State<DriveScreen> {
                     ),
                     Text(
                       ctrl.voiceDetected
-                          ? 'Ignoring spoken voices · cabin average protected'
-                          : 'Measuring cabin only · ${ctrl.voiceExcludedCount} speech frames filtered',
+                          ? (ctrl.voiceSubtracted
+                              ? 'Removing speech in real time · cabin measurement continues'
+                              : 'Ignoring spoken voices · cabin average protected')
+                          : 'Measuring cabin only · ${ctrl.voiceSubtractedCount} voice windows cleaned',
                       style: const TextStyle(
                         fontSize: 11.5,
                         color: StillColors.inkSecondary,

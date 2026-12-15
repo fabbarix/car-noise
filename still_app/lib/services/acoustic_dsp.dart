@@ -9,12 +9,14 @@ class DspFrameResult {
     required this.breakdown,
     required this.isVoiceDetected,
     required this.speechConfidence,
+    this.voiceSubtracted = false,
   });
 
   final double dbA;
   final FrequencyBreakdown breakdown;
   final bool isVoiceDetected;
   final double speechConfidence;
+  final bool voiceSubtracted;
 }
 
 class _FrameEnergy {
@@ -54,6 +56,7 @@ class AcousticDsp {
   int _totalFrames = 0;
   int _cleanFrames = 0;
   int _voiceFrames = 0;
+  int _subtractedFrames = 0;
   double _allAPowerSum = 0.0;
   double _allLowSum = 0.0;
   double _allMidSum = 0.0;
@@ -78,6 +81,7 @@ class AcousticDsp {
     _totalFrames = 0;
     _cleanFrames = 0;
     _voiceFrames = 0;
+    _subtractedFrames = 0;
     _allAPowerSum = 0.0;
     _allLowSum = 0.0;
     _allMidSum = 0.0;
@@ -101,6 +105,9 @@ class AcousticDsp {
   ///
   /// When [voiceOverride] is provided (e.g. from neural Silero VAD v5), it is used
   /// authoritatively for speech gating instead of the legacy spectral heuristic.
+  /// When [speechMask257] is also provided (from DTLN), the estimated speech bins
+  /// are subtracted via (1 - M[k])² and the resulting residual cabin noise is kept
+  /// in the measurement window so recording continues seamlessly during speech.
   List<DspFrameResult> addPcm16Chunk(
     Uint8List chunk, {
     int windowSeconds = 1,
@@ -108,6 +115,7 @@ class AcousticDsp {
     bool forceVoice = false,
     bool? voiceOverride,
     double? speechConfidenceOverride,
+    Float32List? speechMask257,
   }) {
     if (chunk.isEmpty) return const [];
 
@@ -130,9 +138,11 @@ class AcousticDsp {
         buffer,
         offset,
         calibrationOffsetDb: calibrationOffsetDb,
+        speechMask257: speechMask257,
       );
       offset += _frameBytes;
 
+      final bool subtracted = speechMask257 != null && !forceVoice;
       final bool frameVoice = forceVoice || (voiceOverride ?? frame.isVoiceDetected);
       final double frameConfidence =
           speechConfidenceOverride ?? frame.speechConfidence;
@@ -147,7 +157,15 @@ class AcousticDsp {
         _maxSpeechConfidence = frameConfidence;
       }
 
-      if (frameVoice) {
+      if (subtracted) {
+        // Voice was neurally subtracted: include the cleaned cabin noise in average!
+        _subtractedFrames++;
+        _cleanFrames++;
+        _cleanAPowerSum += frame.aWeightedPower;
+        _cleanLowSum += frame.lowEnergy;
+        _cleanMidSum += frame.midEnergy;
+        _cleanHighSum += frame.highEnergy;
+      } else if (frameVoice) {
         _voiceFrames++;
       } else {
         _cleanFrames++;
@@ -165,6 +183,7 @@ class AcousticDsp {
         final meanLow = (mostlyVoice ? _allLowSum : _cleanLowSum) / denom;
         final meanMid = (mostlyVoice ? _allMidSum : _cleanMidSum) / denom;
         final meanHigh = (mostlyVoice ? _allHighSum : _cleanHighSum) / denom;
+        final hadSubtraction = _subtractedFrames > 0;
 
         results.add(
           _buildResult(
@@ -175,6 +194,7 @@ class AcousticDsp {
             calibrationOffsetDb: calibrationOffsetDb,
             isVoiceDetected: mostlyVoice,
             speechConfidence: _maxSpeechConfidence,
+            voiceSubtracted: hadSubtraction,
           ),
         );
 
@@ -182,6 +202,7 @@ class AcousticDsp {
         _totalFrames = 0;
         _cleanFrames = 0;
         _voiceFrames = 0;
+        _subtractedFrames = 0;
         _allAPowerSum = 0.0;
         _allLowSum = 0.0;
         _allMidSum = 0.0;
@@ -235,6 +256,7 @@ class AcousticDsp {
     Uint8List bytes,
     int byteOffset, {
     double calibrationOffsetDb = 0.0,
+    Float32List? speechMask257,
   }) {
     final byteData = ByteData.sublistView(bytes, byteOffset, byteOffset + _frameBytes);
     final re = Float64List(fftSize);
@@ -268,7 +290,14 @@ class AcousticDsp {
 
     for (int k = 1; k < half; k++) {
       final freq = k * binHz;
-      final magSq = (re[k] * re[k] + im[k] * im[k]) * oneSidedHannNorm;
+      double magSq = (re[k] * re[k] + im[k] * im[k]) * oneSidedHannNorm;
+      if (speechMask257 != null) {
+        final maskIdx = k * 2;
+        if (maskIdx < speechMask257.length) {
+          final cabinGain = 1.0 - speechMask257[maskIdx].clamp(0.0, 0.95);
+          magSq *= cabinGain * cabinGain;
+        }
+      }
       totalEnergy += magSq;
 
       final aWeightLinear = _aWeightGainLinear(freq);
@@ -337,6 +366,7 @@ class AcousticDsp {
     required double calibrationOffsetDb,
     required bool isVoiceDetected,
     required double speechConfidence,
+    bool voiceSubtracted = false,
   }) {
     // Convert A-weighted RMS power to approximate dB(A) SPL
     // Typical smartphone mic: 0 dBFS ≈ 96–100 dB SPL
@@ -361,6 +391,7 @@ class AcousticDsp {
       breakdown: breakdown,
       isVoiceDetected: isVoiceDetected,
       speechConfidence: speechConfidence.clamp(0.0, 1.0),
+      voiceSubtracted: voiceSubtracted,
     );
   }
 
