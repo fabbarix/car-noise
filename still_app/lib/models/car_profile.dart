@@ -1,0 +1,499 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+
+enum RoadType {
+  highway('Highway', 'HWY', 0.0),
+  city('City Street', 'CTY', -1.8),
+  mountain('Mountain', 'MTN', 1.4),
+  countryside('Countryside', 'CTRY', 0.7),
+  dirt('Dirt Road', 'DRT', 4.6);
+
+  const RoadType(this.label, this.shortCode, this.baseDeltaDb);
+  final String label;
+  final String shortCode;
+  final double baseDeltaDb;
+}
+
+enum AccelState {
+  idle('Idle', 0.0),
+  cruise('Cruise', 0.0),
+  lightAccel('Light Accel', 1.6),
+  hardAccel('Hard Accel', 4.8);
+
+  const AccelState(this.label, this.defaultPenaltyDb);
+  final String label;
+  final double defaultPenaltyDb;
+}
+
+enum SpeedUnit {
+  mph('mph', 1.0),
+  kmh('km/h', 1.60934);
+
+  const SpeedUnit(this.label, this.factorFromMph);
+  final String label;
+  final double factorFromMph;
+
+  double convertFromMph(double mph) => mph * factorFromMph;
+}
+
+enum DriveViewMode { driver, passenger }
+
+class SoundAnchor {
+  const SoundAnchor({
+    required this.db,
+    required this.label,
+    required this.shortLabel,
+  });
+
+  final double db;
+  final String label;
+  final String shortLabel;
+
+  static const List<SoundAnchor> benchmarks = [
+    SoundAnchor(db: 45, label: 'Quiet Library', shortLabel: 'Library'),
+    SoundAnchor(db: 55, label: 'Quiet Office', shortLabel: 'Office'),
+    SoundAnchor(db: 65, label: 'Normal Conversation', shortLabel: 'Convo'),
+    SoundAnchor(db: 72, label: 'Busy Café', shortLabel: 'Café'),
+    SoundAnchor(db: 80, label: 'City Traffic', shortLabel: 'Traffic'),
+  ];
+
+  static String nearestLabel(double db) {
+    SoundAnchor best = benchmarks.first;
+    double bestDist = (db - best.db).abs();
+    for (final anchor in benchmarks.skip(1)) {
+      final d = (db - anchor.db).abs();
+      if (d < bestDist) {
+        bestDist = d;
+        best = anchor;
+      }
+    }
+    return best.label;
+  }
+
+  /// Maps cabin dB(A) onto a 0–100 Editorial Quietness Index.
+  /// 45 dB => 100 (whisper quiet), 82 dB => 15 (fatiguing).
+  static int quietnessIndex(double db) {
+    final raw = 100.0 - ((db - 46.0) * 2.35);
+    return raw.clamp(10, 99).round();
+  }
+}
+
+class FrequencyBreakdown {
+  const FrequencyBreakdown({
+    required this.tireRoadPct,
+    required this.enginePct,
+    required this.windPct,
+  });
+
+  final double tireRoadPct;
+  final double enginePct;
+  final double windPct;
+
+  String get dominantSource {
+    if (tireRoadPct >= enginePct && tireRoadPct >= windPct) {
+      return 'Tire & Road Rumble';
+    }
+    if (enginePct >= tireRoadPct && enginePct >= windPct) {
+      return 'Engine & Drivetrain';
+    }
+    return 'Wind & Aero';
+  }
+}
+
+class AcousticSample {
+  const AcousticSample({
+    required this.timestamp,
+    required this.dbA,
+    required this.speedMph,
+    required this.gForce,
+    required this.accelState,
+    required this.roadType,
+    required this.breakdown,
+    required this.voiceExcluded,
+    required this.isWet,
+    required this.acOn,
+  });
+
+  final DateTime timestamp;
+  final double dbA;
+  final double speedMph;
+  final double gForce;
+  final AccelState accelState;
+  final RoadType roadType;
+  final FrequencyBreakdown breakdown;
+  final bool voiceExcluded;
+  final bool isWet;
+  final bool acOn;
+}
+
+class RecordedBucket {
+  const RecordedBucket({
+    required this.sumDb,
+    required this.count,
+    required this.sumTire,
+    required this.sumEngine,
+    required this.sumWind,
+  });
+
+  final double sumDb;
+  final int count;
+  final double sumTire;
+  final double sumEngine;
+  final double sumWind;
+
+  double get avgDb => count > 0 ? sumDb / count : 60.0;
+  double get avgTire => count > 0 ? sumTire / count : 0.45;
+  double get avgEngine => count > 0 ? sumEngine / count : 0.30;
+  double get avgWind => count > 0 ? sumWind / count : 0.25;
+
+  RecordedBucket add(AcousticSample s) => RecordedBucket(
+        sumDb: sumDb + s.dbA,
+        count: count + 1,
+        sumTire: sumTire + s.breakdown.tireRoadPct,
+        sumEngine: sumEngine + s.breakdown.enginePct,
+        sumWind: sumWind + s.breakdown.windPct,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'sumDb': sumDb,
+        'count': count,
+        'sumTire': sumTire,
+        'sumEngine': sumEngine,
+        'sumWind': sumWind,
+      };
+
+  factory RecordedBucket.fromJson(Map<String, dynamic> json) => RecordedBucket(
+        sumDb: (json['sumDb'] as num).toDouble(),
+        count: json['count'] as int,
+        sumTire: (json['sumTire'] as num).toDouble(),
+        sumEngine: (json['sumEngine'] as num).toDouble(),
+        sumWind: (json['sumWind'] as num).toDouble(),
+      );
+}
+
+class DriveSessionRecord {
+  const DriveSessionRecord({
+    required this.id,
+    required this.carId,
+    required this.recordedAt,
+    required this.durationSeconds,
+    required this.avgDb,
+    required this.voiceExcludedCount,
+    required this.roads,
+    required this.isWet,
+    required this.acOn,
+  });
+
+  final String id;
+  final String carId;
+  final DateTime recordedAt;
+  final int durationSeconds;
+  final double avgDb;
+  final int voiceExcludedCount;
+  final List<RoadType> roads;
+  final bool isWet;
+  final bool acOn;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'carId': carId,
+        'recordedAt': recordedAt.toIso8601String(),
+        'durationSeconds': durationSeconds,
+        'avgDb': avgDb,
+        'voiceExcludedCount': voiceExcludedCount,
+        'roads': roads.map((e) => e.name).toList(),
+        'isWet': isWet,
+        'acOn': acOn,
+      };
+
+  factory DriveSessionRecord.fromJson(Map<String, dynamic> json) =>
+      DriveSessionRecord(
+        id: json['id'] as String,
+        carId: json['carId'] as String,
+        recordedAt: DateTime.parse(json['recordedAt'] as String),
+        durationSeconds: json['durationSeconds'] as int,
+        avgDb: (json['avgDb'] as num).toDouble(),
+        voiceExcludedCount: json['voiceExcludedCount'] as int,
+        roads: (json['roads'] as List<dynamic>)
+            .map((e) => RoadType.values.byName(e as String))
+            .toList(),
+        isWet: json['isWet'] as bool? ?? false,
+        acOn: json['acOn'] as bool? ?? false,
+      );
+}
+
+class CarProfile {
+  const CarProfile({
+    required this.id,
+    required this.year,
+    required this.makeModel,
+    required this.shortName,
+    required this.powertrain,
+    required this.accentValue,
+    required this.editorialNote,
+    required this.idleDb,
+    required this.city30Db,
+    required this.highway70Db,
+    required this.highway85Db,
+    required this.lightAccelDelta,
+    required this.hardAccelDelta,
+    required this.roadSensitivity,
+    required this.baseTireShare,
+    required this.baseEngineShare,
+    required this.baseWindShare,
+    required this.recordedRoads,
+    required this.sessionCount,
+    this.recordedBuckets = const {},
+  });
+
+  final String id;
+  final int year;
+  final String makeModel;
+  final String shortName;
+  final String powertrain;
+  final int accentValue;
+  final String editorialNote;
+
+  // Baseline calibration anchors
+  final double idleDb;
+  final double city30Db;
+  final double highway70Db;
+  final double highway85Db;
+  final double lightAccelDelta;
+  final double hardAccelDelta;
+  final double roadSensitivity; // multiplier for rough/dirt roads
+  final double baseTireShare;
+  final double baseEngineShare;
+  final double baseWindShare;
+
+  final Set<RoadType> recordedRoads;
+  final int sessionCount;
+
+  /// Real recorded buckets keyed by "${road.name}_${speedBin}_${accel.name}"
+  final Map<String, RecordedBucket> recordedBuckets;
+
+  Color get accentColor => Color(accentValue);
+  String get fullName => '$year $makeModel';
+
+  static String bucketKey(RoadType road, double speedMph, AccelState accel) {
+    final bin = (speedMph / 15.0).round() * 15;
+    return '${road.name}_${bin}_${accel.name}';
+  }
+
+  /// Computes cabin dB(A) for a given road (null = All Roads avg), speed & accel.
+  double dbAt({
+    RoadType? road,
+    required double speedMph,
+    AccelState accel = AccelState.cruise,
+  }) {
+    if (road == null) {
+      double sum = 0;
+      for (final r in RoadType.values) {
+        sum += dbAt(road: r, speedMph: speedMph, accel: accel);
+      }
+      return sum / RoadType.values.length;
+    }
+
+    // Check if we have real recorded telemetry for this exact bucket
+    final key = bucketKey(road, speedMph, accel);
+    final bucket = recordedBuckets[key];
+    if (bucket != null && bucket.count >= 5) {
+      return bucket.avgDb;
+    }
+
+    // Piecewise smooth speed curve from idle -> 30 -> 70 -> 85+
+    double base;
+    if (speedMph <= 0.5) {
+      base = idleDb;
+    } else if (speedMph <= 30) {
+      final t = speedMph / 30.0;
+      base = idleDb + (city30Db - idleDb) * math.pow(t, 0.72);
+    } else if (speedMph <= 70) {
+      final t = (speedMph - 30.0) / 40.0;
+      base = city30Db + (highway70Db - city30Db) * t;
+    } else {
+      final t = (speedMph - 70.0) / 15.0;
+      base = highway70Db + (highway85Db - highway70Db) * t;
+    }
+
+    // Road-surface offset (calibrated so highway=0, city=-0.5 at 30mph, dirt=higher)
+    double roadAdj = 0;
+    switch (road) {
+      case RoadType.highway:
+        roadAdj = 0.0;
+        break;
+      case RoadType.city:
+        roadAdj = speedMph <= 35 ? 0.0 : -0.6;
+        break;
+      case RoadType.mountain:
+        roadAdj = 1.2 * roadSensitivity;
+        break;
+      case RoadType.countryside:
+        roadAdj = 1.5 * roadSensitivity;
+        break;
+      case RoadType.dirt:
+        roadAdj = 4.5 * roadSensitivity;
+        break;
+    }
+
+    // Acceleration delta
+    double accelAdj = 0;
+    switch (accel) {
+      case AccelState.idle:
+        accelAdj = 0.0;
+        break;
+      case AccelState.cruise:
+        accelAdj = 0.0;
+        break;
+      case AccelState.lightAccel:
+        accelAdj = lightAccelDelta;
+        break;
+      case AccelState.hardAccel:
+        accelAdj = hardAccelDelta;
+        break;
+    }
+
+    // Mountain climb adds slight powertrain load
+    if (road == RoadType.mountain && accel != AccelState.idle) {
+      accelAdj += hardAccelDelta * 0.22;
+    }
+
+    return (base + roadAdj + accelAdj).clamp(38.0, 92.0);
+  }
+
+  /// Computes 3-band spectral mix (Tire/Road, Engine, Wind) summing to 100%.
+  FrequencyBreakdown breakdownAt({
+    RoadType? road,
+    required double speedMph,
+    AccelState accel = AccelState.cruise,
+  }) {
+    final effectiveRoad = road ?? RoadType.highway;
+    final key = bucketKey(effectiveRoad, speedMph, accel);
+    final bucket = recordedBuckets[key];
+    if (bucket != null && bucket.count >= 5) {
+      final total = bucket.avgTire + bucket.avgEngine + bucket.avgWind;
+      if (total > 0) {
+        return FrequencyBreakdown(
+          tireRoadPct: (bucket.avgTire / total) * 100,
+          enginePct: (bucket.avgEngine / total) * 100,
+          windPct: (bucket.avgWind / total) * 100,
+        );
+      }
+    }
+
+    double tire = baseTireShare;
+    double engine = baseEngineShare;
+    double wind = baseWindShare;
+
+    // Speed shifts wind up at highway speeds
+    if (speedMph >= 60) {
+      wind += ((speedMph - 55) / 30.0) * 0.18;
+    } else if (speedMph < 20) {
+      wind *= 0.35;
+      tire *= 0.65;
+      engine += 0.15;
+    }
+
+    // Hard accel shifts engine/drivetrain up
+    if (accel == AccelState.hardAccel) {
+      engine += powertrain == 'EV' ? 0.04 : 0.24;
+    } else if (accel == AccelState.lightAccel) {
+      engine += powertrain == 'EV' ? 0.02 : 0.10;
+    }
+
+    // Rough surfaces shift tire/road rumble up
+    if (effectiveRoad == RoadType.dirt || effectiveRoad == RoadType.countryside) {
+      tire += effectiveRoad == RoadType.dirt ? 0.28 : 0.14;
+    }
+
+    final sum = tire + engine + wind;
+    return FrequencyBreakdown(
+      tireRoadPct: (tire / sum) * 100,
+      enginePct: (engine / sum) * 100,
+      windPct: (wind / sum) * 100,
+    );
+  }
+
+  int quietnessScore({RoadType? road}) {
+    final repDb = dbAt(road: road, speedMph: 60, accel: AccelState.cruise);
+    return SoundAnchor.quietnessIndex(repDb);
+  }
+
+  CarProfile copyWith({
+    Set<RoadType>? recordedRoads,
+    int? sessionCount,
+    Map<String, RecordedBucket>? recordedBuckets,
+  }) {
+    return CarProfile(
+      id: id,
+      year: year,
+      makeModel: makeModel,
+      shortName: shortName,
+      powertrain: powertrain,
+      accentValue: accentValue,
+      editorialNote: editorialNote,
+      idleDb: idleDb,
+      city30Db: city30Db,
+      highway70Db: highway70Db,
+      highway85Db: highway85Db,
+      lightAccelDelta: lightAccelDelta,
+      hardAccelDelta: hardAccelDelta,
+      roadSensitivity: roadSensitivity,
+      baseTireShare: baseTireShare,
+      baseEngineShare: baseEngineShare,
+      baseWindShare: baseWindShare,
+      recordedRoads: recordedRoads ?? this.recordedRoads,
+      sessionCount: sessionCount ?? this.sessionCount,
+      recordedBuckets: recordedBuckets ?? this.recordedBuckets,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'year': year,
+        'makeModel': makeModel,
+        'shortName': shortName,
+        'powertrain': powertrain,
+        'accentValue': accentValue,
+        'editorialNote': editorialNote,
+        'idleDb': idleDb,
+        'city30Db': city30Db,
+        'highway70Db': highway70Db,
+        'highway85Db': highway85Db,
+        'lightAccelDelta': lightAccelDelta,
+        'hardAccelDelta': hardAccelDelta,
+        'roadSensitivity': roadSensitivity,
+        'baseTireShare': baseTireShare,
+        'baseEngineShare': baseEngineShare,
+        'baseWindShare': baseWindShare,
+        'recordedRoads': recordedRoads.map((e) => e.name).toList(),
+        'sessionCount': sessionCount,
+        'recordedBuckets': recordedBuckets.map((k, v) => MapEntry(k, v.toJson())),
+      };
+
+  factory CarProfile.fromJson(Map<String, dynamic> json) => CarProfile(
+        id: json['id'] as String,
+        year: json['year'] as int,
+        makeModel: json['makeModel'] as String,
+        shortName: json['shortName'] as String,
+        powertrain: json['powertrain'] as String,
+        accentValue: json['accentValue'] as int,
+        editorialNote: json['editorialNote'] as String,
+        idleDb: (json['idleDb'] as num).toDouble(),
+        city30Db: (json['city30Db'] as num).toDouble(),
+        highway70Db: (json['highway70Db'] as num).toDouble(),
+        highway85Db: (json['highway85Db'] as num).toDouble(),
+        lightAccelDelta: (json['lightAccelDelta'] as num).toDouble(),
+        hardAccelDelta: (json['hardAccelDelta'] as num).toDouble(),
+        roadSensitivity: (json['roadSensitivity'] as num).toDouble(),
+        baseTireShare: (json['baseTireShare'] as num).toDouble(),
+        baseEngineShare: (json['baseEngineShare'] as num).toDouble(),
+        baseWindShare: (json['baseWindShare'] as num).toDouble(),
+        recordedRoads: (json['recordedRoads'] as List<dynamic>)
+            .map((e) => RoadType.values.byName(e as String))
+            .toSet(),
+        sessionCount: json['sessionCount'] as int,
+        recordedBuckets: (json['recordedBuckets'] as Map<String, dynamic>? ?? {})
+            .map((k, v) => MapEntry(k, RecordedBucket.fromJson(v as Map<String, dynamic>))),
+      );
+}

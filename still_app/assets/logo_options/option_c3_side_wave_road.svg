@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+
+  <!-- Side-profile car silhouette (clean Swiss geometry, facing right) -->
+  <path d="M 260 564
+           L 260 508
+           C 260 478, 282 458, 314 452
+           L 372 442
+           L 434 366
+           C 454 342, 480 332, 514 332
+           L 612 332
+           C 650 332, 680 348, 702 378
+           L 752 444
+           L 778 452
+           C 800 460, 812 478, 812 502
+           L 812 564"
+        fill="none"
+        stroke="#171715"
+        stroke-width="38"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+  <!-- Window divider / beltline hint -->
+  <line x1="414" y1="448" x2="704" y2="448" stroke="#171715" stroke-width="24" stroke-linecap="round" opacity="0.35"/>
+  <!-- Underbody -->
+  <line x1="418" y1="564" x2="624" y2="564" stroke="#171715" stroke-width="38" stroke-linecap="round"/>
+  <!-- Wheels -->
+  <circle cx="362" cy="564" r="54" fill="#F6F4EF" stroke="#171715" stroke-width="36"/>
+  <circle cx="680" cy="564" r="54" fill="#F6F4EF" stroke="#171715" stroke-width="36"/>
+
+  <!-- Soundwave road underneath the car (road noise wave) -->
+  <path d="M 196 680
+           L 260 680
+           C 282 680, 294 636, 314 636
+           C 334 636, 346 724, 366 724
+           C 386 724, 398 648, 418 648
+           C 438 648, 450 712, 470 712
+           C 490 712, 502 664, 522 664
+           C 542 664, 554 696, 574 696
+           C 594 696, 606 680, 628 680
+           L 828 680"
+        fill="none"
+        stroke="#C25838"
+        stroke-width="32"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+</svg>

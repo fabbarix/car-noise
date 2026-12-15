@@ -1,0 +1,2805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>QuietCabin — Car-Shopper Matchup &amp; Decision Cards (Model 4 of 5)</title>
+<style>
+  :root {
+    --bg-desktop: #E8ECF2;
+    --canvas: #F4F6F9;
+    --surface: #FFFFFF;
+    --surface-subtle: #F8FAFC;
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --text-muted: #64748B;
+    --border: rgba(15, 23, 42, 0.08);
+    --border-strong: rgba(15, 23, 42, 0.14);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+    --shadow-lg: 0 16px 40px rgba(15, 23, 42, 0.14);
+
+    /* Accent & Semantic */
+    --brand: #0D9488;
+    --brand-soft: #CCFBF1;
+    --winner-bg: #ECFDF5;
+    --winner-text: #047857;
+    --winner-border: #A7F3D0;
+    --warn-bg: #FFFBEB;
+    --warn-text: #B45309;
+    --warn-border: #FDE68A;
+    --danger: #E11D48;
+
+    /* Car Identity Colors */
+    --car-lexus: #0D9488;
+    --car-lexus-soft: #CCFBF1;
+    --car-tesla: #4F46E5;
+    --car-tesla-soft: #E0E7FF;
+    --car-mazda: #E11D48;
+    --car-mazda-soft: #FFE4E6;
+    --car-civic: #D97706;
+    --car-civic-soft: #FEF3C7;
+
+    --radius-sm: 10px;
+    --radius-md: 16px;
+    --radius-lg: 22px;
+    --radius-pill: 999px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font);
+    color: var(--text-primary);
+    background: radial-gradient(circle at 20% 10%, #F1F5F9 0%, #DCE3EE 100%);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .stage {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 16px 24px;
+    gap: 14px;
+  }
+
+  .concept-caption {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(10px);
+    padding: 8px 16px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: var(--shadow-sm);
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .concept-caption strong {
+    color: var(--text-primary);
+    font-weight: 700;
+  }
+  .concept-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--brand);
+    box-shadow: 0 0 0 3px var(--brand-soft);
+  }
+
+  /* Phone Frame */
+  .phone-frame {
+    width: 390px;
+    height: 844px;
+    background: var(--canvas);
+    border-radius: 44px;
+    box-shadow:
+      0 0 0 10px #1E293B,
+      0 0 0 12px #334155,
+      0 28px 70px rgba(15, 23, 42, 0.28);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Status Bar & Dynamic Island */
+  .status-bar {
+    height: 48px;
+    padding: 14px 24px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    background: var(--canvas);
+    position: relative;
+    z-index: 20;
+    flex-shrink: 0;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+  .phone-frame.driver-dark .status-bar {
+    background: #0B1120;
+    color: #F8FAFC;
+  }
+  .dynamic-island {
+    position: absolute;
+    left: 50%;
+    top: 10px;
+    transform: translateX(-50%);
+    width: 112px;
+    height: 28px;
+    background: #0F172A;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 10px;
+  }
+  .island-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #1E293B;
+    transition: background 0.3s ease;
+  }
+  .island-dot.live {
+    background: #10B981;
+    box-shadow: 0 0 8px #10B981;
+  }
+  .status-icons {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Main Scrollable Content */
+  .screen-viewport {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px 16px 96px;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
+    transition: background 0.25s ease;
+  }
+  .screen-viewport::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+  .phone-frame.driver-dark .screen-viewport {
+    background: #0B1120;
+  }
+
+  .screen {
+    display: none;
+    animation: fadeSlide 0.22s ease;
+  }
+  .screen.active {
+    display: block;
+  }
+  @keyframes fadeSlide {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Typography & Common Helpers */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .screen-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin: 4px 0 14px;
+    gap: 10px;
+  }
+  .screen-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+  .screen-subtitle {
+    margin: 3px 0 0;
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  .phone-frame.driver-dark .screen-title {
+    color: #F8FAFC;
+  }
+  .phone-frame.driver-dark .screen-subtitle {
+    color: #94A3B8;
+  }
+
+  .section-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin: 14px 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Segmented Control */
+  .seg-control {
+    display: inline-flex;
+    background: #E2E8F0;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .seg-btn.active {
+    background: var(--surface);
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+  }
+  .phone-frame.driver-dark .seg-control {
+    background: #1E293B;
+  }
+  .phone-frame.driver-dark .seg-btn {
+    color: #94A3B8;
+  }
+  .phone-frame.driver-dark .seg-btn.active {
+    background: #334155;
+    color: #FFFFFF;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+
+  /* Car Selector Strip */
+  .car-toggle-strip {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .car-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 13px;
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    cursor: pointer;
+    transition: all 0.18s ease;
+    text-align: left;
+    font-family: var(--font);
+  }
+  .car-chip.selected {
+    border-color: var(--chip-color, var(--brand));
+    background: var(--surface);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+  .car-chip:not(.selected) {
+    opacity: 0.56;
+    background: var(--surface-subtle);
+  }
+  .car-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .car-chip-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .car-chip-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .car-chip-sub {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  .car-chip-check {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+    border: 1.5px solid #CBD5E1;
+    color: transparent;
+  }
+  .car-chip.selected .car-chip-check {
+    background: var(--chip-color, var(--brand));
+    border-color: var(--chip-color, var(--brand));
+    color: #FFFFFF;
+  }
+
+  /* Scenario Pills (Horizontal Scroll) */
+  .scenario-scroll {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 2px 2px 6px;
+    margin: 0 -2px 8px;
+    scrollbar-width: none;
+  }
+  .scenario-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .scenario-pill {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 13px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: all 0.16s ease;
+  }
+  .scenario-pill.active {
+    background: #0F172A;
+    color: #FFFFFF;
+    border-color: #0F172A;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+  }
+
+  /* Fine-Tune Controls */
+  .finetune-card {
+    background: var(--surface);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow-sm);
+  }
+  .finetune-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    user-select: none;
+  }
+  .finetune-summary {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .summary-tag {
+    background: #F1F5F9;
+    color: var(--text-secondary);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .finetune-toggle {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--brand);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 2px 4px;
+    font-family: var(--font);
+  }
+  .finetune-body {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    display: none;
+  }
+  .finetune-body.open {
+    display: block;
+  }
+  .road-filter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .mini-pill {
+    border: 1px solid var(--border-strong);
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    font-family: var(--font);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mini-pill.active {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: #FFFFFF;
+  }
+  .slider-row {
+    margin-bottom: 12px;
+  }
+  .slider-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .slider-val {
+    font-weight: 800;
+    color: var(--text-primary);
+    font-size: 13px;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--brand);
+    height: 6px;
+    cursor: pointer;
+  }
+
+  /* Winner Verdict Hero Card */
+  .verdict-banner {
+    background: linear-gradient(135deg, #ECFDF5 0%, #FFFFFF 100%);
+    border: 1.5px solid var(--winner-border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 4px 14px rgba(5, 150, 105, 0.08);
+  }
+  .verdict-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--winner-text);
+    background: #D1FAE5;
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+    margin-bottom: 6px;
+  }
+  .verdict-headline {
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+    margin: 0 0 4px;
+  }
+  .verdict-sub {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+    margin: 0;
+  }
+  .verdict-sub strong {
+    color: var(--winner-text);
+  }
+
+  /* Ranked Matchup Cards */
+  .matchup-card {
+    background: var(--surface);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 10px;
+    overflow: hidden;
+    position: relative;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .matchup-card.is-winner {
+    border-color: var(--winner-border);
+    box-shadow: 0 4px 16px rgba(5, 150, 105, 0.09);
+  }
+  .matchup-accent {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+  }
+  .matchup-main {
+    padding: 13px 14px 12px 16px;
+  }
+  .matchup-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .matchup-left {
+    min-width: 0;
+    flex: 1;
+  }
+  .rank-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+    flex-wrap: wrap;
+  }
+  .rank-pill {
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: #F1F5F9;
+    color: var(--text-secondary);
+  }
+  .rank-pill.winner {
+    background: #059669;
+    color: #FFFFFF;
+  }
+  .powertrain-tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .matchup-car-name {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    color: var(--text-primary);
+    margin: 0;
+  }
+  .matchup-right {
+    text-align: right;
+    flex-shrink: 0;
+  }
+  .db-big {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    color: var(--text-primary);
+  }
+  .db-unit {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin-left: 2px;
+  }
+  .score-pill {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #F1F5F9;
+    color: var(--text-secondary);
+  }
+  .matchup-card.is-winner .score-pill {
+    background: #ECFDF5;
+    color: #047857;
+  }
+
+  .matchup-callout-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px dashed var(--border);
+    gap: 8px;
+  }
+  .perceptual-note {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .perceptual-note.winner-note {
+    color: var(--winner-text);
+  }
+  .why-btn {
+    border: none;
+    background: #F1F5F9;
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: background 0.15s ease;
+  }
+  .why-btn:hover {
+    background: #E2E8F0;
+  }
+
+  /* Expandable Acoustic Breakdown */
+  .breakdown-drawer {
+    display: none;
+    background: #F8FAFC;
+    border-top: 1px solid var(--border);
+    padding: 12px 14px 13px 16px;
+  }
+  .breakdown-drawer.open {
+    display: block;
+    animation: fadeSlide 0.18s ease;
+  }
+  .breakdown-title {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .band-row {
+    display: grid;
+    grid-template-columns: 78px 1fr 44px;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 7px;
+    font-size: 12px;
+  }
+  .band-label {
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .band-track {
+    height: 7px;
+    background: #E2E8F0;
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+  }
+  .band-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    transition: width 0.3s ease;
+  }
+  .band-val {
+    text-align: right;
+    font-weight: 700;
+    color: var(--text-primary);
+    font-size: 11.5px;
+  }
+  .breakdown-insight {
+    margin: 8px 0 0;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    background: #FFFFFF;
+    border: 1px solid var(--border);
+    padding: 7px 10px;
+    border-radius: 10px;
+    line-height: 1.38;
+  }
+
+  /* Speed Sweep Chart Card */
+  .chart-card {
+    background: var(--surface);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    padding: 14px;
+    margin-top: 12px;
+  }
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .chart-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--text-primary);
+    margin: 0;
+  }
+  .chart-sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+  .chart-wrap {
+    position: relative;
+    width: 100%;
+    user-select: none;
+    touch-action: none;
+  }
+  .chart-svg {
+    width: 100%;
+    height: 196px;
+    display: block;
+    overflow: visible;
+  }
+  .chart-readout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .chart-legend-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: #F8FAFC;
+    border: 1px solid var(--border);
+  }
+
+  /* ==================== RECORD / DRIVE SCREEN ==================== */
+  .record-car-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .record-car-select {
+    flex: 1;
+    appearance: none;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 9px 12px;
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-primary);
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+  }
+  .phone-frame.driver-dark .record-car-select {
+    background: #1E293B;
+    border-color: #334155;
+    color: #F8FAFC;
+  }
+
+  /* Voice Rejection Badge */
+  .voice-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    margin-bottom: 12px;
+    transition: all 0.25s ease;
+  }
+  .voice-bar.rejecting {
+    background: #EEF2FF;
+    border-color: #A5B4FC;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  }
+  .phone-frame.driver-dark .voice-bar {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.35);
+  }
+  .phone-frame.driver-dark .voice-bar.rejecting {
+    background: rgba(99, 102, 241, 0.22);
+    border-color: #818CF8;
+  }
+  .voice-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #065F46;
+    line-height: 1.25;
+  }
+  .voice-bar.rejecting .voice-status {
+    color: #3730A3;
+  }
+  .phone-frame.driver-dark .voice-status {
+    color: #6EE7B7;
+  }
+  .phone-frame.driver-dark .voice-bar.rejecting .voice-status {
+    color: #C7D2FE;
+  }
+  .pulse-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #10B981;
+    flex-shrink: 0;
+  }
+  .voice-bar.rejecting .pulse-dot {
+    background: #6366F1;
+    animation: pulseRing 1s infinite;
+  }
+  @keyframes pulseRing {
+    0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.6); }
+    70% { box-shadow: 0 0 0 8px rgba(99, 102, 241, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
+  }
+  .test-voice-btn {
+    border: none;
+    background: #FFFFFF;
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 6px 10px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    flex-shrink: 0;
+  }
+  .phone-frame.driver-dark .test-voice-btn {
+    background: #334155;
+    color: #F8FAFC;
+  }
+
+  /* Live Meter Card */
+  .meter-card {
+    border-radius: var(--radius-lg);
+    padding: 18px 16px;
+    margin-bottom: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-md);
+    transition: all 0.25s ease;
+  }
+  .phone-frame.driver-dark .meter-card {
+    background: linear-gradient(160deg, #1E293B 0%, #0F172A 100%);
+    border-color: #334155;
+    color: #FFFFFF;
+  }
+  .meter-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .drive-state-pill {
+    font-size: 11.5px;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: #F1F5F9;
+    color: var(--text-secondary);
+  }
+  .drive-state-pill.recording {
+    background: #DCFCE7;
+    color: #15803D;
+  }
+  .drive-state-pill.paused {
+    background: #FEF3C7;
+    color: #B45309;
+  }
+  .phone-frame.driver-dark .drive-state-pill {
+    background: #334155;
+    color: #CBD5E1;
+  }
+  .phone-frame.driver-dark .drive-state-pill.recording {
+    background: rgba(16, 185, 129, 0.2);
+    color: #34D399;
+  }
+  .timer-text {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--text-muted);
+  }
+  .phone-frame.driver-dark .timer-text {
+    color: #94A3B8;
+  }
+
+  .meter-hero {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+    margin: 6px 0 4px;
+  }
+  .meter-db {
+    font-size: 56px;
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+  .phone-frame.driver-dark .meter-db {
+    font-size: 68px;
+    color: #FFFFFF;
+  }
+  .meter-unit {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+
+  /* Live Waveform Bars */
+  .wave-bars {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 4px;
+    height: 30px;
+    margin: 8px 0 12px;
+  }
+  .wave-bar {
+    width: 6px;
+    border-radius: 4px;
+    background: #CBD5E1;
+    transition: height 0.18s ease, background 0.2s ease;
+  }
+  .phone-frame.driver-dark .wave-bar {
+    background: #334155;
+  }
+
+  .telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .telemetry-box {
+    background: #F8FAFC;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 9px 8px;
+    text-align: center;
+  }
+  .phone-frame.driver-dark .telemetry-box {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+  .tel-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+  }
+  .phone-frame.driver-dark .tel-label {
+    color: #94A3B8;
+  }
+  .tel-val {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--text-primary);
+  }
+  .phone-frame.driver-dark .tel-val {
+    color: #FFFFFF;
+    font-size: 16px;
+  }
+
+  /* Big Transport Controls */
+  .transport-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .btn-primary {
+    flex: 1;
+    border: none;
+    border-radius: 14px;
+    padding: 13px 16px;
+    font-family: var(--font);
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    background: var(--brand);
+    color: #FFFFFF;
+    box-shadow: 0 4px 14px rgba(13, 148, 136, 0.3);
+    transition: transform 0.12s ease, opacity 0.15s ease;
+  }
+  .btn-primary:active {
+    transform: scale(0.98);
+  }
+  .btn-primary.pause-style {
+    background: #F59E0B;
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.3);
+  }
+  .btn-stop {
+    border: none;
+    border-radius: 14px;
+    padding: 13px 18px;
+    font-family: var(--font);
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    background: #FFE4E6;
+    color: #BE123C;
+  }
+  .btn-stop:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .phone-frame.driver-dark .btn-stop {
+    background: rgba(225, 29, 72, 0.22);
+    color: #FDA4AF;
+  }
+
+  /* One-Tap Road Switcher */
+  .road-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .road-btn {
+    border: 1.5px solid var(--border);
+    background: var(--surface);
+    border-radius: 14px;
+    padding: 11px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    font-family: var(--font);
+    transition: all 0.15s ease;
+  }
+  .road-btn-icon {
+    font-size: 18px;
+    line-height: 1;
+  }
+  .road-btn-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .road-btn.active {
+    border-color: var(--brand);
+    background: #F0FDFA;
+    box-shadow: 0 2px 10px rgba(13, 148, 136, 0.16);
+  }
+  .phone-frame.driver-dark .road-btn {
+    background: #1E293B;
+    border-color: #334155;
+    padding: 15px 6px;
+  }
+  .phone-frame.driver-dark .road-btn-label {
+    color: #E2E8F0;
+    font-size: 12.5px;
+  }
+  .phone-frame.driver-dark .road-btn.active {
+    background: #0D9488;
+    border-color: #2DD4BF;
+  }
+  .phone-frame.driver-dark .road-btn.active .road-btn-label {
+    color: #FFFFFF;
+  }
+
+  /* Context Chips */
+  .context-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .ctx-chip {
+    flex: 1;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 10px;
+    border-radius: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .ctx-chip.active-alt {
+    background: #EFF6FF;
+    border-color: #93C5FD;
+    color: #1D4ED8;
+  }
+  .phone-frame.driver-dark .ctx-chip {
+    background: #1E293B;
+    border-color: #334155;
+    color: #E2E8F0;
+  }
+  .phone-frame.driver-dark .ctx-chip.active-alt {
+    background: rgba(59, 130, 246, 0.25);
+    border-color: #60A5FA;
+    color: #BFDBFE;
+  }
+
+  /* Passenger Checklist Card */
+  .checklist-card {
+    background: var(--surface);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    padding: 13px 14px;
+    box-shadow: var(--shadow-sm);
+  }
+  .checklist-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .checklist-title {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--text-primary);
+  }
+  .checklist-pct {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--brand);
+  }
+  .progress-bar {
+    height: 7px;
+    background: #E2E8F0;
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #0D9488, #10B981);
+    border-radius: var(--radius-pill);
+    transition: width 0.3s ease;
+  }
+  .check-items {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .check-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding: 6px 8px;
+    border-radius: 9px;
+    background: #F8FAFC;
+    border: 1px solid transparent;
+  }
+  .check-item.done {
+    color: #065F46;
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+  }
+
+  /* ==================== GARAGE SCREEN ==================== */
+  .share-hero-btn {
+    width: 100%;
+    border: none;
+    border-radius: 15px;
+    padding: 13px 16px;
+    background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+    color: #FFFFFF;
+    font-family: var(--font);
+    font-size: 14px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18);
+    margin-bottom: 14px;
+  }
+  .share-hero-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+  }
+  .share-hero-sub {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #94A3B8;
+    margin-top: 1px;
+  }
+
+  .garage-card {
+    background: var(--surface);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    padding: 14px;
+    margin-bottom: 12px;
+    position: relative;
+    overflow: hidden;
+  }
+  .garage-top-stripe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+  }
+  .garage-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .garage-car-title {
+    font-size: 15.5px;
+    font-weight: 800;
+    margin: 0;
+  }
+  .garage-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+  .quiet-badge {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 4px 9px;
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+  }
+  .readiness-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-secondary);
+    margin-bottom: 5px;
+  }
+  .road-dots {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 11px;
+    flex-wrap: wrap;
+  }
+  .road-tag-mini {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #ECFDF5;
+    color: #047857;
+  }
+  .road-tag-mini.missing {
+    background: #F1F5F9;
+    color: #94A3B8;
+  }
+  .garage-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 11px;
+  }
+  .g-stat {
+    background: #F8FAFC;
+    border-radius: 10px;
+    padding: 7px 8px;
+    text-align: center;
+  }
+  .g-stat-lbl {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+  .g-stat-val {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--text-primary);
+    margin-top: 2px;
+  }
+  .garage-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .g-btn {
+    flex: 1;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text-primary);
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 8px 10px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .g-btn.primary {
+    background: #F0FDFA;
+    border-color: #99F6E4;
+    color: #0F766E;
+  }
+
+  /* Bottom Navigation */
+  .bottom-nav {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 78px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(16px);
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 8px 12px 18px;
+    z-index: 30;
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .phone-frame.driver-dark .bottom-nav {
+    background: rgba(15, 23, 42, 0.94);
+    border-top-color: #1E293B;
+  }
+  .nav-item {
+    border: none;
+    background: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+    color: var(--text-muted);
+    font-family: var(--font);
+    font-size: 11px;
+    font-weight: 700;
+    transition: color 0.15s ease;
+  }
+  .nav-item.active {
+    color: var(--brand);
+  }
+  .phone-frame.driver-dark .nav-item {
+    color: #64748B;
+  }
+  .phone-frame.driver-dark .nav-item.active {
+    color: #2DD4BF;
+  }
+  .nav-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* Share Bottom Sheet Modal */
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(4px);
+    z-index: 50;
+    display: none;
+    align-items: flex-end;
+  }
+  .sheet-backdrop.open {
+    display: flex;
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .sheet-panel {
+    width: 100%;
+    max-height: 84%;
+    overflow-y: auto;
+    background: var(--surface);
+    border-radius: 26px 26px 0 0;
+    padding: 12px 18px 26px;
+    box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.2);
+    animation: slideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes slideUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  .sheet-handle {
+    width: 40px;
+    height: 4px;
+    background: #CBD5E1;
+    border-radius: var(--radius-pill);
+    margin: 0 auto 14px;
+  }
+  .snapshot-card {
+    background: linear-gradient(155deg, #0F172A 0%, #1E293B 100%);
+    color: #FFFFFF;
+    border-radius: 18px;
+    padding: 16px;
+    margin: 12px 0 14px;
+  }
+  .snap-kicker {
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #5EEAD4;
+    margin-bottom: 4px;
+  }
+  .snap-title {
+    font-size: 17px;
+    font-weight: 800;
+    margin: 0 0 10px;
+  }
+  .snap-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 12.5px;
+  }
+  .snap-row:last-child {
+    border-bottom: none;
+  }
+  .snap-car {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+  }
+  .snap-vals {
+    color: #CBD5E1;
+    font-weight: 700;
+  }
+  .snap-footer {
+    margin-top: 10px;
+    font-size: 11.5px;
+    color: #94A3B8;
+    line-height: 1.4;
+  }
+
+  /* Toast Notification */
+  .toast {
+    position: absolute;
+    top: 56px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-16px);
+    background: #0F172A;
+    color: #FFFFFF;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 15px;
+    border-radius: var(--radius-pill);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s ease;
+    z-index: 60;
+    white-space: nowrap;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Mobile Fullscreen Responsive */
+  @media (max-width: 440px) {
+    .stage {
+      padding: 0;
+      background: var(--canvas);
+    }
+    .concept-caption {
+      display: none;
+    }
+    .phone-frame {
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .dynamic-island {
+      display: none;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="concept-caption">
+    <span class="concept-dot"></span>
+    <span><strong>Model 4 of 5:</strong> Car-Shopper Matchup &amp; Decision Cards</span>
+  </div>
+
+  <div class="phone-frame" id="phoneFrame">
+    <!-- Status Bar -->
+    <div class="status-bar">
+      <span class="tabular">9:41</span>
+      <div class="dynamic-island"><span class="island-dot" id="islandDot"></span></div>
+      <div class="status-icons">
+        <svg width="15" height="11" viewBox="0 0 15 11" fill="currentColor"><rect x="0" y="6" width="3" height="5" rx="1"/><rect x="4" y="4" width="3" height="7" rx="1"/><rect x="8" y="2" width="3" height="9" rx="1"/><rect x="12" y="0" width="3" height="11" rx="1"/></svg>
+        <svg width="20" height="11" viewBox="0 0 22 11" fill="none"><rect x="0.75" y="0.75" width="17.5" height="9.5" rx="2.5" stroke="currentColor" stroke-width="1.5"/><rect x="2.5" y="2.5" width="13" height="6" rx="1.2" fill="currentColor"/><path d="M20 3.5V7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <!-- Scrollable Screen Viewport -->
+    <div class="screen-viewport" id="viewport">
+
+      <!-- ==================== COMPARE SCREEN ==================== -->
+      <section class="screen active" id="screen-compare">
+        <div class="screen-header">
+          <div>
+            <h1 class="screen-title">Matchup</h1>
+            <p class="screen-subtitle" id="compareSubtitle">Comparing 4 cars · Tap a scenario</p>
+          </div>
+          <div class="seg-control" role="group" aria-label="Speed unit">
+            <button class="seg-btn active" id="unitMph" onclick="setUnit('mph')">mph</button>
+            <button class="seg-btn" id="unitKmh" onclick="setUnit('kmh')">km/h</button>
+          </div>
+        </div>
+
+        <!-- 2-4 Car Selector -->
+        <div class="car-toggle-strip" id="carToggleStrip"></div>
+
+        <!-- Real-World Scenario Pills -->
+        <div class="section-label">
+          <span>Real-World Scenarios</span>
+          <span style="font-weight:600; color:var(--brand);" id="activeScenarioTag">Preset</span>
+        </div>
+        <div class="scenario-scroll" id="scenarioScroll"></div>
+
+        <!-- Fine-Tune Controls -->
+        <div class="finetune-card">
+          <div class="finetune-header" onclick="toggleFineTune()">
+            <div class="finetune-summary" id="finetuneSummary"></div>
+            <button class="finetune-toggle" id="finetuneToggleBtn" type="button">Fine-tune ▾</button>
+          </div>
+          <div class="finetune-body" id="finetuneBody">
+            <div class="section-label" style="margin-top:0;">Road Surface</div>
+            <div class="road-filter-row" id="roadFilterRow"></div>
+
+            <div class="slider-row">
+              <div class="slider-label-row">
+                <span>Speed</span>
+                <span class="slider-val tabular" id="speedSliderVal">70 mph</span>
+              </div>
+              <input type="range" id="speedSlider" min="0" max="85" step="5" value="70" oninput="onSpeedSlider(this.value)" />
+            </div>
+
+            <div class="section-label" style="margin-top:4px;">Acceleration</div>
+            <div class="road-filter-row" id="accelFilterRow" style="margin-bottom:0;"></div>
+          </div>
+        </div>
+
+        <!-- Quietest Pick Verdict Banner -->
+        <div class="verdict-banner" id="verdictBanner"></div>
+
+        <!-- Ranked Matchup Cards -->
+        <div class="section-label">
+          <span>Ranked Cabin Quietness</span>
+          <button type="button" onclick="toggleAllBreakdowns()" style="border:none;background:none;color:var(--brand);font-weight:700;font-size:11px;cursor:pointer;font-family:var(--font);" id="expandAllBtn">Expand all why</button>
+        </div>
+        <div id="matchupList"></div>
+
+        <!-- Interactive Speed Sweep Chart -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <h2 class="chart-title">Speed Sweep</h2>
+              <div class="chart-sub" id="chartSub">Highway · Cruise — drag chart to inspect</div>
+            </div>
+            <span class="summary-tag tabular" id="chartSpeedBadge">70 mph</span>
+          </div>
+          <div class="chart-wrap" id="chartWrap">
+            <svg class="chart-svg" id="sweepSvg" viewBox="0 0 330 190"></svg>
+          </div>
+          <div class="chart-readout" id="chartReadout"></div>
+        </div>
+      </section>
+
+      <!-- ==================== RECORD / DRIVE SCREEN ==================== -->
+      <section class="screen" id="screen-record">
+        <div class="screen-header">
+          <div>
+            <h1 class="screen-title">Test Drive</h1>
+            <p class="screen-subtitle" id="recordSubtitle">Live cabin acoustic capture</p>
+          </div>
+          <div class="seg-control" role="group" aria-label="Drive Mode">
+            <button class="seg-btn active" id="modePassengerBtn" onclick="setRecordMode('passenger')">Passenger</button>
+            <button class="seg-btn" id="modeDriverBtn" onclick="setRecordMode('driver')">Driver</button>
+          </div>
+        </div>
+
+        <!-- Car selector for recording -->
+        <div class="record-car-bar">
+          <select class="record-car-select" id="recordCarSelect" onchange="onRecordCarChange(this.value)"></select>
+        </div>
+
+        <!-- Voice / Speech Rejection Indicator -->
+        <div class="voice-bar" id="voiceBar">
+          <div class="voice-status">
+            <span class="pulse-dot"></span>
+            <span id="voiceStatusText">Cabin mic active · Ready to measure</span>
+          </div>
+          <button type="button" class="test-voice-btn" onclick="triggerVoiceRejection(true)">Test Speaking</button>
+        </div>
+
+        <!-- Main Telemetry & Meter Card -->
+        <div class="meter-card">
+          <div class="meter-top-row">
+            <span class="drive-state-pill" id="driveStatePill">Ready</span>
+            <span class="timer-text tabular" id="driveTimer">00:00</span>
+          </div>
+
+          <div class="meter-hero">
+            <span class="meter-db tabular" id="liveDb">54.2</span>
+            <span class="meter-unit">dB(A)</span>
+          </div>
+
+          <div class="wave-bars" id="waveBars"></div>
+
+          <div class="telemetry-grid">
+            <div class="telemetry-box">
+              <div class="tel-label">Speed</div>
+              <div class="tel-val tabular" id="liveSpeed">0 mph</div>
+            </div>
+            <div class="telemetry-box">
+              <div class="tel-label">State</div>
+              <div class="tel-val" id="liveAccel">Idle</div>
+            </div>
+            <div class="telemetry-box">
+              <div class="tel-label">Road</div>
+              <div class="tel-val" id="liveRoad">Highway</div>
+            </div>
+          </div>
+
+          <div class="transport-row">
+            <button type="button" class="btn-primary" id="startPauseBtn" onclick="toggleDrive()">Start Drive</button>
+            <button type="button" class="btn-stop" id="stopBtn" onclick="stopDrive()" disabled>Stop</button>
+          </div>
+        </div>
+
+        <!-- One-Tap Mid-Drive Road Switcher -->
+        <div class="section-label">
+          <span>One-Tap Road Surface</span>
+          <span style="font-weight:600;">Switch mid-drive</span>
+        </div>
+        <div class="road-grid" id="recordRoadGrid"></div>
+
+        <!-- Session Context Chips -->
+        <div class="context-row">
+          <button type="button" class="ctx-chip" id="ctxWeatherBtn" onclick="toggleWeather()">☀️ Dry Road</button>
+          <button type="button" class="ctx-chip" id="ctxAcBtn" onclick="toggleAc()">❄️ AC Off</button>
+        </div>
+
+        <!-- Passenger Mode Checklist (hidden in Driver Mode for uncluttered safety) -->
+        <div class="checklist-card" id="passengerChecklistCard">
+          <div class="checklist-header">
+            <span class="checklist-title">Fair Comparison Checklist</span>
+            <span class="checklist-pct tabular" id="checklistPct">0 / 6 captured</span>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-fill" id="checklistFill" style="width:0%"></div>
+          </div>
+          <div class="check-items" id="checklistItems"></div>
+        </div>
+      </section>
+
+      <!-- ==================== GARAGE / PROFILES SCREEN ==================== -->
+      <section class="screen" id="screen-garage">
+        <div class="screen-header">
+          <div>
+            <h1 class="screen-title">My Garage</h1>
+            <p class="screen-subtitle">4 shortlisted cars · Local profiles</p>
+          </div>
+        </div>
+
+        <button type="button" class="share-hero-btn" onclick="openShareSheet()">
+          <div class="share-hero-left">
+            <span style="font-size:22px;">📤</span>
+            <div>
+              <span>Share with Family / Export</span>
+              <span class="share-hero-sub">Send clean quietness summary &amp; winner card</span>
+            </div>
+          </div>
+          <span style="font-size:18px; color:#5EEAD4;">→</span>
+        </button>
+
+        <div id="garageList"></div>
+      </section>
+
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button type="button" class="nav-item active" id="nav-compare" onclick="switchTab('compare')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+        <span>Compare</span>
+      </button>
+      <button type="button" class="nav-item" id="nav-record" onclick="switchTab('record')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>
+        <span>Record</span>
+      </button>
+      <button type="button" class="nav-item" id="nav-garage" onclick="switchTab('garage')">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 4l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9.5z"/><path d="M9 21v-6h6v6"/></svg>
+        <span>Garage</span>
+      </button>
+    </nav>
+
+    <!-- Share with Family / Export Sheet -->
+    <div class="sheet-backdrop" id="shareSheet" onclick="closeShareSheet(event)">
+      <div class="sheet-panel" onclick="event.stopPropagation()">
+        <div class="sheet-handle"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h2 style="margin:0;font-size:18px;font-weight:800;">Family Decision Snapshot</h2>
+          <button type="button" onclick="closeShareSheet()" style="border:none;background:#F1F5F9;width:30px;height:30px;border-radius:50%;font-weight:800;cursor:pointer;">✕</button>
+        </div>
+        <p style="margin:4px 0 0;font-size:12.5px;color:var(--text-muted);">Ready to text, email, or save from your weekend test drives.</p>
+
+        <div class="snapshot-card" id="snapshotCardContent"></div>
+
+        <div style="display:flex;gap:10px;">
+          <button type="button" class="btn-primary" onclick="copyShareSummary()" style="font-size:13.5px;padding:12px;">📋 Copy Summary</button>
+          <button type="button" class="g-btn" onclick="exportSummaryFile()" style="flex:0.8;font-size:13px;padding:12px;border-radius:14px;">⬇ Export .txt</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   1. SHARED SAMPLE CAR DATA & PHYSICS-INSPIRED ACOUSTIC ENGINE
+   ============================================================================ */
+const CARS = [
+  {
+    id: 'lexus',
+    name: '2024 Lexus ES 300h',
+    short: 'Lexus ES 300h',
+    powertrain: 'Hybrid Sedan',
+    color: '#0D9488',
+    soft: '#CCFBF1',
+    baseIdle: 43.0,
+    tireCoeff: 0.215,
+    windCoeff: 0.00145,
+    engineBase: 46.0,
+    accelPenalty: { idle: 0, cruise: 0, light: 1.4, hard: 3.3 },
+    roadOffset: { highway: 0, city: 0.2, mountain: 1.4, countryside: 1.2, dirt: 4.8 },
+    capturedRoads: ['highway', 'city', 'mountain', 'countryside', 'dirt'],
+    notes: {
+      tire: 'Acoustic glass & plush suspension keep road rumble minimal.',
+      engine: 'Smooth hybrid hum; mild mid-frequency rise only on hard throttle.',
+      wind: 'Class-leading aerodynamics with whisper-quiet mirror seals.'
+    }
+  },
+  {
+    id: 'tesla',
+    name: '2024 Tesla Model 3 Highland',
+    short: 'Model 3 Highland',
+    powertrain: 'Electric (EV)',
+    color: '#4F46E5',
+    soft: '#E0E7FF',
+    baseIdle: 41.0,
+    tireCoeff: 0.255,
+    windCoeff: 0.00165,
+    engineBase: 36.0,
+    accelPenalty: { idle: 0, cruise: 0, light: 0.3, hard: 0.8 },
+    roadOffset: { highway: 0.5, city: -1.4, mountain: 0.4, countryside: 2.8, dirt: 7.4 },
+    capturedRoads: ['highway', 'city', 'mountain', 'countryside', 'dirt'],
+    notes: {
+      tire: 'Noticeable low-frequency tire roar on coarse countryside & dirt roads.',
+      engine: 'Near-zero powertrain noise even under full-throttle merges.',
+      wind: 'Double-pane glass keeps highway wind very well controlled.'
+    }
+  },
+  {
+    id: 'mazda',
+    name: '2024 Mazda CX-5 Turbo',
+    short: 'Mazda CX-5 Turbo',
+    powertrain: 'Turbo SUV',
+    color: '#E11D48',
+    soft: '#FFE4E6',
+    baseIdle: 45.5,
+    tireCoeff: 0.235,
+    windCoeff: 0.00195,
+    engineBase: 49.5,
+    accelPenalty: { idle: 0, cruise: 0, light: 2.1, hard: 5.2 },
+    roadOffset: { highway: 0.4, city: 0.3, mountain: 1.9, countryside: 1.6, dirt: 5.5 },
+    capturedRoads: ['highway', 'city', 'mountain', 'countryside'],
+    notes: {
+      tire: 'Well-damped SUV chassis absorbs medium pavement grain cleanly.',
+      engine: 'Sporty turbo growl rises noticeably on hard acceleration & climbs.',
+      wind: 'Taller SUV profile adds moderate wind rush above 75 mph.'
+    }
+  },
+  {
+    id: 'civic',
+    name: '2023 Honda Civic Touring',
+    short: 'Honda Civic',
+    powertrain: 'Compact Sedan',
+    color: '#D97706',
+    soft: '#FEF3C7',
+    baseIdle: 47.0,
+    tireCoeff: 0.268,
+    windCoeff: 0.00215,
+    engineBase: 51.5,
+    accelPenalty: { idle: 0, cruise: 0, light: 2.6, hard: 6.7 },
+    roadOffset: { highway: 1.2, city: 0.5, mountain: 2.8, countryside: 3.1, dirt: 8.6 },
+    capturedRoads: ['highway', 'city', 'countryside'],
+    notes: {
+      tire: 'Lighter sound deadening lets coarse pavement & gravel noise in.',
+      engine: 'Higher-revving 4-cylinder CVT drone on steep climbs & hard merges.',
+      wind: 'Audible A-pillar wind rustle at 70+ mph highway speeds.'
+    }
+  }
+];
+
+const ROAD_TYPES = [
+  { id: 'all', label: 'All Roads', short: 'All', icon: '🗺️' },
+  { id: 'highway', label: 'Highway', short: 'Hwy', icon: '🛣️', targetSpeed: 70 },
+  { id: 'city', label: 'City Street', short: 'City', icon: '🚦', targetSpeed: 30 },
+  { id: 'mountain', label: 'Mountain', short: 'Mtn', icon: '⛰️', targetSpeed: 45 },
+  { id: 'countryside', label: 'Countryside', short: 'Ctry', icon: '🌲', targetSpeed: 50 },
+  { id: 'dirt', label: 'Dirt Road', short: 'Dirt', icon: '🪨', targetSpeed: 25 }
+];
+
+const ACCEL_STATES = [
+  { id: 'idle', label: 'Idle' },
+  { id: 'cruise', label: 'Cruise' },
+  { id: 'light', label: 'Light Accel' },
+  { id: 'hard', label: 'Hard Accel' }
+];
+
+const SCENARIOS = [
+  { id: 'hwy70', label: '70 mph Highway Cruise', icon: '🛣️', road: 'highway', speed: 70, accel: 'cruise' },
+  { id: 'merge', label: 'On-Ramp Hard Merge', icon: '⚡', road: 'highway', speed: 65, accel: 'hard' },
+  { id: 'city', label: 'City Stop-and-Go', icon: '🚦', road: 'city', speed: 30, accel: 'light' },
+  { id: 'mountain', label: 'Mountain Climb', icon: '⛰️', road: 'mountain', speed: 45, accel: 'hard' },
+  { id: 'country', label: 'Countryside Cruise', icon: '🌲', road: 'countryside', speed: 50, accel: 'cruise' },
+  { id: 'dirt', label: 'Dirt Trail', icon: '🪨', road: 'dirt', speed: 25, accel: 'cruise' }
+];
+
+// Anchor-calibrated acoustic model returning total dB(A) + 3-source breakdown
+function computeAcoustic(car, roadId, speedMph, accelId) {
+  if (roadId === 'all') {
+    const roads = ['highway', 'city', 'mountain', 'countryside', 'dirt'];
+    const parts = roads.map(r => computeAcoustic(car, r, speedMph, accelId));
+    const avg = (k) => parts.reduce((s, p) => s + p[k], 0) / parts.length;
+    return {
+      total: round1(avg('total')),
+      tire: round1(avg('tire')),
+      engine: round1(avg('engine')),
+      wind: round1(avg('wind'))
+    };
+  }
+
+  const spd = accelId === 'idle' ? 0 : speedMph;
+  const rOff = car.roadOffset[roadId] || 0;
+
+  // Calibrated anchor anchors:
+  // Lexus: ~58 city 30 cruise, ~64 hwy 70 cruise
+  // Tesla: ~56 city 30 cruise, ~65 hwy 70 cruise
+  // Mazda: ~60 city 30 cruise, ~67 hwy 70 cruise
+  // Civic: ~62 city 30 cruise, ~70 hwy 70 cruise
+  const tireDb = Math.max(34,
+    (car.baseIdle + 3.5) +
+    (spd > 0 ? Math.pow(spd, 0.86) * car.tireCoeff * 1.65 : 0) +
+    rOff * 1.15
+  );
+
+  const climbBoost = roadId === 'mountain' && spd > 0 ? (car.id === 'tesla' ? 0.5 : 2.6) : 0;
+  const engineDb = Math.max(30,
+    car.engineBase +
+    (spd * (car.id === 'tesla' ? 0.04 : 0.12)) +
+    car.accelPenalty[accelId] * 2.1 +
+    climbBoost
+  );
+
+  const windDb = Math.max(30,
+    32 +
+    Math.pow(spd, 1.36) * car.windCoeff * 36 +
+    (roadId === 'highway' ? 1.0 : 0)
+  );
+
+  // Energy sum of 3 sources
+  const linearSum = Math.pow(10, tireDb / 10) + Math.pow(10, engineDb / 10) + Math.pow(10, windDb / 10);
+  let total = 10 * Math.log10(linearSum);
+
+  // Calibrated offsets so 30mph city & 70mph highway match real-world targets
+  const cal = {
+    lexus: 2.9,
+    tesla: 4.5,
+    mazda: 1.5,
+    civic: 0.4
+  }[car.id] || 0;
+  total += cal;
+
+  // Normalize band shares to readable relative dB contributions
+  return {
+    total: round1(total),
+    tire: round1(Math.min(total - 0.5, tireDb + cal * 0.5)),
+    engine: round1(Math.min(total - 0.5, engineDb + cal * 0.5)),
+    wind: round1(Math.min(total - 0.5, windDb + cal * 0.5))
+  };
+}
+
+function round1(n) {
+  return Math.round(n * 10) / 10;
+}
+
+function dbToScore(db) {
+  // 50 dB -> 98, 76 dB -> 46
+  return Math.max(35, Math.min(99, Math.round(100 - (db - 50) * 2.15)));
+}
+
+function perceptualDiffText(winnerDb, otherDb, winnerShort) {
+  const delta = otherDb - winnerDb;
+  if (delta < 0.4) return `Virtually tied with ${winnerShort}`;
+  const pctLouder = Math.round((Math.pow(2, delta / 10) - 1) * 100);
+  return `+${delta.toFixed(1)} dB · Feels ~${pctLouder}% louder`;
+}
+
+function quieterPctText(winnerDb, loudDb) {
+  const delta = loudDb - winnerDb;
+  if (delta < 0.4) return 'virtually identical cabin noise';
+  const pctQuieter = Math.round((1 - Math.pow(2, -delta / 10)) * 100);
+  return `Feels ~${pctQuieter}% quieter`;
+}
+
+/* ============================================================================
+   2. APP STATE
+   ============================================================================ */
+const state = {
+  activeTab: 'compare',
+  unit: 'mph', // 'mph' | 'kmh'
+  selectedCarIds: ['lexus', 'tesla', 'mazda', 'civic'],
+  activeScenarioId: 'hwy70',
+  road: 'highway',
+  speedMph: 70,
+  accel: 'cruise',
+  fineTuneOpen: false,
+  expandedBreakdowns: {},
+  chartInspectSpeed: null,
+
+  // Record Screen state
+  recordMode: 'passenger', // 'passenger' | 'driver'
+  recordCarId: 'lexus',
+  driveStatus: 'idle', // 'idle' | 'running' | 'paused'
+  driveSeconds: 0,
+  driveRoad: 'highway',
+  driveSpeedMph: 0,
+  driveAccel: 'idle',
+  driveDb: 44.2,
+  isWet: false,
+  isAcOn: false,
+  voiceRejecting: false,
+  voiceTimeout: null,
+  driveTimerId: null,
+  checklist: {
+    highway: false,
+    city: false,
+    mountain: false,
+    countryside: false,
+    dirt: false,
+    hardAccel: false
+  }
+};
+
+function formatSpeed(mph) {
+  if (state.unit === 'kmh') return `${Math.round(mph * 1.60934)} km/h`;
+  return `${Math.round(mph)} mph`;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+/* ============================================================================
+   3. NAVIGATION & GLOBAL CONTROLS
+   ============================================================================ */
+function switchTab(tab) {
+  state.activeTab = tab;
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(`screen-${tab}`).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById(`nav-${tab}`).classList.add('active');
+  document.getElementById('viewport').scrollTop = 0;
+
+  // Apply dark driver theme only on Record screen in Driver mode
+  const frame = document.getElementById('phoneFrame');
+  if (tab === 'record' && state.recordMode === 'driver') {
+    frame.classList.add('driver-dark');
+  } else {
+    frame.classList.remove('driver-dark');
+  }
+
+  if (tab === 'compare') renderCompare();
+  if (tab === 'record') renderRecord();
+  if (tab === 'garage') renderGarage();
+}
+
+function setUnit(u) {
+  state.unit = u;
+  document.getElementById('unitMph').classList.toggle('active', u === 'mph');
+  document.getElementById('unitKmh').classList.toggle('active', u === 'kmh');
+  renderCompare();
+  renderRecordTelemetry();
+}
+
+/* ============================================================================
+   4. COMPARE SCREEN RENDERING & INTERACTIONS
+   ============================================================================ */
+function toggleCarSelection(carId) {
+  const idx = state.selectedCarIds.indexOf(carId);
+  if (idx >= 0) {
+    if (state.selectedCarIds.length <= 2) {
+      showToast('Select at least 2 cars to compare');
+      return;
+    }
+    state.selectedCarIds.splice(idx, 1);
+  } else {
+    state.selectedCarIds.push(carId);
+  }
+  renderCompare();
+}
+
+function selectScenario(scId) {
+  const sc = SCENARIOS.find(s => s.id === scId);
+  if (!sc) return;
+  state.activeScenarioId = scId;
+  state.road = sc.road;
+  state.speedMph = sc.speed;
+  state.accel = sc.accel;
+  state.chartInspectSpeed = null;
+  document.getElementById('speedSlider').value = sc.speed;
+  renderCompare();
+}
+
+function setRoadFilter(roadId) {
+  state.road = roadId;
+  state.activeScenarioId = null;
+  renderCompare();
+}
+
+function setAccelFilter(accelId) {
+  state.accel = accelId;
+  state.activeScenarioId = null;
+  if (accelId === 'idle') {
+    state.speedMph = 0;
+    document.getElementById('speedSlider').value = 0;
+  } else if (state.speedMph === 0) {
+    state.speedMph = 35;
+    document.getElementById('speedSlider').value = 35;
+  }
+  renderCompare();
+}
+
+function onSpeedSlider(val) {
+  state.speedMph = Number(val);
+  state.activeScenarioId = null;
+  if (state.speedMph === 0) state.accel = 'idle';
+  else if (state.accel === 'idle') state.accel = 'cruise';
+  renderCompare();
+}
+
+function toggleFineTune() {
+  state.fineTuneOpen = !state.fineTuneOpen;
+  document.getElementById('finetuneBody').classList.toggle('open', state.fineTuneOpen);
+  document.getElementById('finetuneToggleBtn').textContent = state.fineTuneOpen ? 'Hide ▴' : 'Fine-tune ▾';
+}
+
+function toggleBreakdown(carId) {
+  state.expandedBreakdowns[carId] = !state.expandedBreakdowns[carId];
+  renderCompare();
+}
+
+function toggleAllBreakdowns() {
+  const allOpen = state.selectedCarIds.every(id => state.expandedBreakdowns[id]);
+  state.selectedCarIds.forEach(id => {
+    state.expandedBreakdowns[id] = !allOpen;
+  });
+  renderCompare();
+}
+
+function renderCompare() {
+  const selectedCars = CARS.filter(c => state.selectedCarIds.includes(c.id));
+  document.getElementById('compareSubtitle').textContent =
+    `Comparing ${selectedCars.length} of 4 cars · Tap a scenario`;
+
+  // 1. Car Toggle Strip
+  document.getElementById('carToggleStrip').innerHTML = CARS.map(c => {
+    const sel = state.selectedCarIds.includes(c.id);
+    return `
+      <button type="button" class="car-chip ${sel ? 'selected' : ''}" style="--chip-color:${c.color}" onclick="toggleCarSelection('${c.id}')">
+        <span class="car-dot" style="background:${c.color}"></span>
+        <div class="car-chip-text">
+          <div class="car-chip-name">${c.short}</div>
+          <div class="car-chip-sub">${c.powertrain}</div>
+        </div>
+        <span class="car-chip-check">✓</span>
+      </button>
+    `;
+  }).join('');
+
+  // 2. Scenario Pills
+  document.getElementById('activeScenarioTag').textContent = state.activeScenarioId ? 'Preset active' : 'Custom';
+  document.getElementById('scenarioScroll').innerHTML = SCENARIOS.map(sc => {
+    const lbl = sc.id === 'hwy70'
+      ? `${formatSpeed(70)} Highway Cruise`
+      : sc.label;
+    return `
+      <button type="button" class="scenario-pill ${state.activeScenarioId === sc.id ? 'active' : ''}" onclick="selectScenario('${sc.id}')">
+        <span>${sc.icon}</span>
+        <span>${lbl}</span>
+      </button>
+    `;
+  }).join('');
+
+  // 3. Fine-tune summary & controls
+  const roadObj = ROAD_TYPES.find(r => r.id === state.road);
+  const accelObj = ACCEL_STATES.find(a => a.id === state.accel);
+  document.getElementById('finetuneSummary').innerHTML = `
+    <span class="summary-tag">${roadObj.icon} ${roadObj.label}</span>
+    <span class="summary-tag tabular">${formatSpeed(state.speedMph)}</span>
+    <span class="summary-tag">${accelObj.label}</span>
+  `;
+  document.getElementById('speedSliderVal').textContent = formatSpeed(state.speedMph);
+
+  document.getElementById('roadFilterRow').innerHTML = ROAD_TYPES.map(r => `
+    <button type="button" class="mini-pill ${state.road === r.id ? 'active' : ''}" onclick="setRoadFilter('${r.id}')">${r.short}</button>
+  `).join('');
+
+  document.getElementById('accelFilterRow').innerHTML = ACCEL_STATES.map(a => `
+    <button type="button" class="mini-pill ${state.accel === a.id ? 'active' : ''}" onclick="setAccelFilter('${a.id}')">${a.label}</button>
+  `).join('');
+
+  // 4. Rank Selected Cars
+  const ranked = selectedCars.map(car => {
+    const metrics = computeAcoustic(car, state.road, state.speedMph, state.accel);
+    return { car, metrics, score: dbToScore(metrics.total) };
+  }).sort((a, b) => a.metrics.total - b.metrics.total);
+
+  const winner = ranked[0];
+  const loudest = ranked[ranked.length - 1];
+
+  // 5. Verdict Banner
+  const quieterStr = quieterPctText(winner.metrics.total, loudest.metrics.total);
+  document.getElementById('verdictBanner').innerHTML = `
+    <div class="verdict-kicker">🏆 Quietest Pick</div>
+    <h2 class="verdict-headline">${winner.car.name}</h2>
+    <p class="verdict-sub">
+      <strong>${winner.metrics.total.toFixed(1)} dB(A)</strong> at ${formatSpeed(state.speedMph)} (${roadObj.short}, ${accelObj.label}).
+      <strong>${quieterStr}</strong> than ${loudest.car.short}.
+    </p>
+  `;
+
+  // 6. Matchup Cards
+  const allExpanded = state.selectedCarIds.every(id => state.expandedBreakdowns[id]);
+  document.getElementById('expandAllBtn').textContent = allExpanded ? 'Collapse all' : 'Expand all why';
+
+  document.getElementById('matchupList').innerHTML = ranked.map((item, idx) => {
+    const { car, metrics, score } = item;
+    const isWinner = idx === 0;
+    const isOpen = !!state.expandedBreakdowns[car.id];
+
+    // Determine dominant noise source for insight
+    const bands = [
+      { key: 'tire', name: 'Tire / Road', val: metrics.tire, color: '#0EA5E9' },
+      { key: 'engine', name: 'Engine / Motor', val: metrics.engine, color: '#F59E0B' },
+      { key: 'wind', name: 'Wind Rush', val: metrics.wind, color: '#8B5CF6' }
+    ];
+    const dominant = [...bands].sort((a, b) => b.val - a.val)[0];
+
+    const callout = isWinner
+      ? `Quietest in this scenario · Score ${score}/100`
+      : perceptualDiffText(winner.metrics.total, metrics.total, winner.car.short);
+
+    return `
+      <article class="matchup-card ${isWinner ? 'is-winner' : ''}">
+        <div class="matchup-accent" style="background:${car.color}"></div>
+        <div class="matchup-main">
+          <div class="matchup-top">
+            <div class="matchup-left">
+              <div class="rank-row">
+                <span class="rank-pill ${isWinner ? 'winner' : ''}">${isWinner ? '#1 Quietest' : '#' + (idx + 1)}</span>
+                <span class="powertrain-tag">${car.powertrain}</span>
+              </div>
+              <h3 class="matchup-car-name">${car.name}</h3>
+            </div>
+            <div class="matchup-right">
+              <div class="db-big tabular">${metrics.total.toFixed(1)}<span class="db-unit">dB</span></div>
+              <span class="score-pill tabular">Score ${score}</span>
+            </div>
+          </div>
+          <div class="matchup-callout-row">
+            <span class="perceptual-note ${isWinner ? 'winner-note' : ''}">${callout}</span>
+            <button type="button" class="why-btn" onclick="toggleBreakdown('${car.id}')">
+              <span>${isOpen ? 'Hide' : 'Why?'}</span>
+              <span>${isOpen ? '▴' : '▾'}</span>
+            </button>
+          </div>
+        </div>
+        <div class="breakdown-drawer ${isOpen ? 'open' : ''}">
+          <div class="breakdown-title">
+            <span>Acoustic Breakdown</span>
+            <span>Main source: ${dominant.name}</span>
+          </div>
+          ${bands.map(b => {
+            const pct = Math.max(12, Math.min(100, ((b.val - 32) / 42) * 100));
+            return `
+              <div class="band-row">
+                <span class="band-label">${b.name}</span>
+                <div class="band-track">
+                  <div class="band-fill" style="width:${pct.toFixed(0)}%;background:${b.color};"></div>
+                </div>
+                <span class="band-val tabular">${b.val.toFixed(1)} dB</span>
+              </div>
+            `;
+          }).join('')}
+          <p class="breakdown-insight"><strong>Takeaway:</strong> ${car.notes[dominant.key]}</p>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  // 7. Interactive Speed Sweep Chart
+  renderSweepChart(selectedCars, roadObj, accelObj);
+}
+
+function renderSweepChart(selectedCars, roadObj, accelObj) {
+  const svg = document.getElementById('sweepSvg');
+  const W = 330, H = 186;
+  const padL = 32, padR = 12, padT = 14, padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const speeds = [0, 10, 20, 30, 40, 50, 60, 70, 80, 85];
+  const minDb = 42, maxDb = 80;
+
+  const xOf = (s) => padL + (s / 85) * plotW;
+  const yOf = (db) => padT + plotH - ((Math.max(minDb, Math.min(maxDb, db)) - minDb) / (maxDb - minDb)) * plotH;
+
+  let html = '';
+
+  // Horizontal grid lines
+  [45, 55, 65, 75].forEach(db => {
+    const y = yOf(db);
+    html += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3 3" />`;
+    html += `<text x="${padL - 6}" y="${y + 3.5}" text-anchor="end" font-size="9.5" fill="#64748B" font-weight="600">${db}</text>`;
+  });
+
+  // X-axis speed ticks
+  [0, 20, 40, 60, 80].forEach(s => {
+    const x = xOf(s);
+    const lbl = state.unit === 'kmh' ? Math.round(s * 1.60934) : s;
+    html += `<text x="${x}" y="${H - 6}" text-anchor="middle" font-size="9.5" fill="#64748B" font-weight="600">${lbl}</text>`;
+  });
+
+  const activeSpd = state.chartInspectSpeed !== null ? state.chartInspectSpeed : state.speedMph;
+  const markerX = xOf(activeSpd);
+
+  // Car curves
+  const accelForChart = state.accel === 'idle' ? 'cruise' : state.accel;
+  selectedCars.forEach(car => {
+    const pts = speeds.map(s => {
+      const m = computeAcoustic(car, state.road, s, s === 0 ? 'idle' : accelForChart);
+      return `${xOf(s).toFixed(1)},${yOf(m.total).toFixed(1)}`;
+    }).join(' ');
+    html += `<polyline points="${pts}" fill="none" stroke="${car.color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />`;
+  });
+
+  // Active speed vertical guide
+  html += `<line x1="${markerX}" y1="${padT}" x2="${markerX}" y2="${H - padB}" stroke="#0F172A" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.65" />`;
+
+  // Active dots
+  const legendItems = selectedCars.map(car => {
+    const m = computeAcoustic(car, state.road, activeSpd, activeSpd === 0 ? 'idle' : accelForChart);
+    const cy = yOf(m.total);
+    html += `<circle cx="${markerX}" cy="${cy}" r="4.5" fill="${car.color}" stroke="#FFFFFF" stroke-width="2" />`;
+    return { car, db: m.total };
+  }).sort((a, b) => a.db - b.db);
+
+  svg.innerHTML = html;
+
+  document.getElementById('chartSub').textContent = `${roadObj.label} · ${accelForChart === 'cruise' ? 'Cruise' : accelObj.label} — drag to inspect`;
+  document.getElementById('chartSpeedBadge').textContent = formatSpeed(activeSpd);
+  document.getElementById('chartReadout').innerHTML = legendItems.map(item => `
+    <span class="chart-legend-pill tabular">
+      <span class="car-dot" style="background:${item.car.color};width:8px;height:8px;"></span>
+      <span>${item.car.short.split(' ')[0]}</span>
+      <strong>${item.db.toFixed(1)} dB</strong>
+    </span>
+  `).join('');
+}
+
+// Interactive Drag / Tap on Chart
+(function initChartInteraction() {
+  const wrap = document.getElementById('chartWrap');
+  const updateFromClientX = (clientX) => {
+    const rect = wrap.getBoundingClientRect();
+    const relX = (clientX - rect.left) / rect.width;
+    // Map padded region [32/330 .. 318/330]
+    const norm = Math.max(0, Math.min(1, (relX - 0.097) / 0.866));
+    state.chartInspectSpeed = Math.round(norm * 85);
+    const selectedCars = CARS.filter(c => state.selectedCarIds.includes(c.id));
+    const roadObj = ROAD_TYPES.find(r => r.id === state.road);
+    const accelObj = ACCEL_STATES.find(a => a.id === state.accel);
+    renderSweepChart(selectedCars, roadObj, accelObj);
+  };
+  let dragging = false;
+  wrap.addEventListener('pointerdown', (e) => { dragging = true; updateFromClientX(e.clientX); });
+  window.addEventListener('pointermove', (e) => { if (dragging) updateFromClientX(e.clientX); });
+  window.addEventListener('pointerup', () => { dragging = false; });
+})();
+
+/* ============================================================================
+   5. RECORD / DRIVE SCREEN
+   ============================================================================ */
+function setRecordMode(mode) {
+  state.recordMode = mode;
+  document.getElementById('modePassengerBtn').classList.toggle('active', mode === 'passenger');
+  document.getElementById('modeDriverBtn').classList.toggle('active', mode === 'driver');
+  document.getElementById('phoneFrame').classList.toggle('driver-dark', mode === 'driver');
+  document.getElementById('passengerChecklistCard').style.display = mode === 'passenger' ? 'block' : 'none';
+  document.getElementById('recordSubtitle').textContent = mode === 'driver'
+    ? 'Night-safe mounted glance view'
+    : 'Live cabin capture + road checklist';
+}
+
+function onRecordCarChange(carId) {
+  state.recordCarId = carId;
+  renderRecordTelemetry();
+}
+
+function selectDriveRoad(roadId) {
+  state.driveRoad = roadId;
+  if (state.driveStatus === 'running') {
+    state.checklist[roadId] = true;
+    const car = CARS.find(c => c.id === state.recordCarId);
+    if (car && !car.capturedRoads.includes(roadId)) {
+      car.capturedRoads.push(roadId);
+    }
+  }
+  renderRecord();
+}
+
+function toggleWeather() {
+  state.isWet = !state.isWet;
+  const btn = document.getElementById('ctxWeatherBtn');
+  btn.textContent = state.isWet ? '🌧️ Wet Road (+1.8 dB)' : '☀️ Dry Road';
+  btn.classList.toggle('active-alt', state.isWet);
+}
+
+function toggleAc() {
+  state.isAcOn = !state.isAcOn;
+  const btn = document.getElementById('ctxAcBtn');
+  btn.textContent = state.isAcOn ? '❄️ AC On (+0.6 dB)' : '❄️ AC Off';
+  btn.classList.toggle('active-alt', state.isAcOn);
+}
+
+function triggerVoiceRejection(manual = false) {
+  state.voiceRejecting = true;
+  renderVoiceBar();
+  if (manual) showToast('Voice detected — filtering speech out');
+  clearTimeout(state.voiceTimeout);
+  state.voiceTimeout = setTimeout(() => {
+    state.voiceRejecting = false;
+    renderVoiceBar();
+  }, 3400);
+}
+
+function renderVoiceBar() {
+  const bar = document.getElementById('voiceBar');
+  const txt = document.getElementById('voiceStatusText');
+  bar.classList.toggle('rejecting', state.voiceRejecting);
+  if (state.voiceRejecting) {
+    txt.textContent = 'Ignoring voices — measuring cabin only';
+  } else if (state.driveStatus === 'running') {
+    txt.textContent = 'Cabin mic active · Speech filter armed';
+  } else {
+    txt.textContent = 'Cabin mic ready · Auto-ignores talking';
+  }
+}
+
+function toggleDrive() {
+  if (state.driveStatus === 'running') {
+    // Pause
+    state.driveStatus = 'paused';
+    clearInterval(state.driveTimerId);
+    document.getElementById('islandDot').classList.remove('live');
+    renderRecord();
+    return;
+  }
+
+  // Start or Resume
+  state.driveStatus = 'running';
+  document.getElementById('islandDot').classList.add('live');
+  state.checklist[state.driveRoad] = true;
+  const car = CARS.find(c => c.id === state.recordCarId);
+  if (car && !car.capturedRoads.includes(state.driveRoad)) {
+    car.capturedRoads.push(state.driveRoad);
+  }
+
+  clearInterval(state.driveTimerId);
+  state.driveTimerId = setInterval(stepDriveSimulation, 850);
+  stepDriveSimulation();
+  renderRecord();
+}
+
+function stopDrive() {
+  clearInterval(state.driveTimerId);
+  const secs = state.driveSeconds;
+  const car = CARS.find(c => c.id === state.recordCarId);
+  const capturedCount = Object.values(state.checklist).filter(Boolean).length;
+
+  state.driveStatus = 'idle';
+  state.driveSeconds = 0;
+  state.driveSpeedMph = 0;
+  state.driveAccel = 'idle';
+  state.driveDb = car ? car.baseIdle : 44.0;
+  document.getElementById('islandDot').classList.remove('live');
+
+  if (secs > 0) {
+    showToast(`Saved ${formatTime(secs)} drive to ${car.short} (${capturedCount} items)`);
+  }
+  renderRecord();
+}
+
+function stepDriveSimulation() {
+  state.driveSeconds += 1;
+  const car = CARS.find(c => c.id === state.recordCarId);
+  const roadObj = ROAD_TYPES.find(r => r.id === state.driveRoad);
+  const target = roadObj ? roadObj.targetSpeed : 50;
+
+  // Smoothly approach road target speed with realistic variation
+  const diff = target - state.driveSpeedMph;
+  const jitter = (Math.random() - 0.48) * 6;
+  const prevSpeed = state.driveSpeedMph;
+  state.driveSpeedMph = Math.max(0, Math.min(85, prevSpeed + diff * 0.35 + jitter));
+
+  const deltaV = state.driveSpeedMph - prevSpeed;
+  if (state.driveSpeedMph < 3) {
+    state.driveAccel = 'idle';
+  } else if (deltaV > 4.2 || (state.driveSeconds % 11 === 0)) {
+    state.driveAccel = 'hard';
+    state.checklist.hardAccel = true;
+  } else if (deltaV > 1.3) {
+    state.driveAccel = 'light';
+  } else {
+    state.driveAccel = 'cruise';
+  }
+
+  const base = computeAcoustic(car, state.driveRoad, state.driveSpeedMph, state.driveAccel).total;
+  const envBonus = (state.isWet ? 1.8 : 0) + (state.isAcOn ? 0.6 : 0);
+  const microNoise = (Math.random() - 0.5) * 0.9;
+
+  // When voice rejection is active, hold cabin measurement steady without speech spikes
+  state.driveDb = round1(base + envBonus + (state.voiceRejecting ? 0 : microNoise));
+
+  // Periodic automatic voice rejection demo every ~14 ticks
+  if (state.driveSeconds > 3 && state.driveSeconds % 14 === 0 && !state.voiceRejecting) {
+    triggerVoiceRejection(false);
+  }
+
+  renderRecordTelemetry();
+  renderChecklist();
+}
+
+function formatTime(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function renderRecord() {
+  // Car dropdown
+  const sel = document.getElementById('recordCarSelect');
+  sel.innerHTML = CARS.map(c =>
+    `<option value="${c.id}" ${c.id === state.recordCarId ? 'selected' : ''}>🚗 ${c.name}</option>`
+  ).join('');
+
+  // Transport buttons & pill
+  const pill = document.getElementById('driveStatePill');
+  const startBtn = document.getElementById('startPauseBtn');
+  const stopBtn = document.getElementById('stopBtn');
+
+  pill.className = 'drive-state-pill';
+  if (state.driveStatus === 'running') {
+    pill.textContent = '● Recording';
+    pill.classList.add('recording');
+    startBtn.textContent = 'Pause Drive';
+    startBtn.classList.add('pause-style');
+    stopBtn.disabled = false;
+  } else if (state.driveStatus === 'paused') {
+    pill.textContent = '❚❚ Paused';
+    pill.classList.add('paused');
+    startBtn.textContent = 'Resume Drive';
+    startBtn.classList.remove('pause-style');
+    stopBtn.disabled = false;
+  } else {
+    pill.textContent = 'Ready';
+    startBtn.textContent = 'Start Drive';
+    startBtn.classList.remove('pause-style');
+    stopBtn.disabled = true;
+  }
+
+  // Road switcher buttons
+  const driveRoads = ROAD_TYPES.filter(r => r.id !== 'all');
+  document.getElementById('recordRoadGrid').innerHTML = driveRoads.map(r => `
+    <button type="button" class="road-btn ${state.driveRoad === r.id ? 'active' : ''}" onclick="selectDriveRoad('${r.id}')">
+      <span class="road-btn-icon">${r.icon}</span>
+      <span class="road-btn-label">${r.label}</span>
+    </button>
+  `).join('');
+
+  renderVoiceBar();
+  renderRecordTelemetry();
+  renderChecklist();
+}
+
+function renderRecordTelemetry() {
+  document.getElementById('driveTimer').textContent = formatTime(state.driveSeconds);
+  document.getElementById('liveDb').textContent = state.driveDb.toFixed(1);
+  document.getElementById('liveSpeed').textContent = formatSpeed(state.driveSpeedMph);
+
+  const accelObj = ACCEL_STATES.find(a => a.id === state.driveAccel);
+  document.getElementById('liveAccel').textContent = accelObj ? accelObj.label : 'Idle';
+
+  const roadObj = ROAD_TYPES.find(r => r.id === state.driveRoad);
+  document.getElementById('liveRoad').textContent = roadObj ? roadObj.short : 'Hwy';
+
+  // Render live waveform bars
+  const barsContainer = document.getElementById('waveBars');
+  const count = 16;
+  const level = Math.max(0.12, Math.min(1, (state.driveDb - 42) / 34));
+  let barsHtml = '';
+  for (let i = 0; i < count; i++) {
+    const centerWeight = 1 - Math.abs(i - (count - 1) / 2) / (count / 2);
+    const activeMod = state.driveStatus === 'running' ? (0.55 + Math.random() * 0.55) : 0.25;
+    const h = Math.max(5, Math.round(6 + 24 * level * (0.45 + 0.55 * centerWeight) * activeMod));
+    let color = state.driveStatus === 'running' ? '#0D9488' : '#CBD5E1';
+    if (state.voiceRejecting) color = '#6366F1';
+    else if (state.driveStatus === 'running' && state.driveDb > 69) color = '#F59E0B';
+    barsHtml += `<div class="wave-bar" style="height:${h}px;background:${color};"></div>`;
+  }
+  barsContainer.innerHTML = barsHtml;
+}
+
+function renderChecklist() {
+  const items = [
+    { key: 'highway', label: 'Highway 70 mph' },
+    { key: 'city', label: 'City 30 mph' },
+    { key: 'hardAccel', label: 'Hard Accel' },
+    { key: 'mountain', label: 'Mountain' },
+    { key: 'countryside', label: 'Countryside' },
+    { key: 'dirt', label: 'Dirt Road' }
+  ];
+  const doneCount = items.filter(i => state.checklist[i.key]).length;
+  document.getElementById('checklistPct').textContent = `${doneCount} / ${items.length} captured`;
+  document.getElementById('checklistFill').style.width = `${Math.round((doneCount / items.length) * 100)}%`;
+  document.getElementById('checklistItems').innerHTML = items.map(i => `
+    <div class="check-item ${state.checklist[i.key] ? 'done' : ''}">
+      <span>${state.checklist[i.key] ? '✓' : '○'}</span>
+      <span>${i.label}</span>
+    </div>
+  `).join('');
+}
+
+/* ============================================================================
+   6. GARAGE / PROFILES SCREEN & SHARE SHEET
+   ============================================================================ */
+function renderGarage() {
+  const allRoads = ['highway', 'city', 'mountain', 'countryside', 'dirt'];
+  const badges = {
+    lexus: { text: '🏆 #1 Quietest Overall', bg: '#ECFDF5', color: '#047857' },
+    tesla: { text: '⚡ Quietest in City', bg: '#EEF2FF', color: '#4338CA' },
+    mazda: { text: '⚖️ Balanced SUV', bg: '#FFF1F2', color: '#BE123C' },
+    civic: { text: '🔊 Sporty / Firm', bg: '#FFFBEB', color: '#B45309' }
+  };
+
+  document.getElementById('garageList').innerHTML = CARS.map(car => {
+    const hwy = computeAcoustic(car, 'highway', 70, 'cruise').total;
+    const city = computeAcoustic(car, 'city', 30, 'cruise').total;
+    const overall = computeAcoustic(car, 'all', 55, 'cruise').total;
+    const score = dbToScore(overall);
+    const readiness = car.capturedRoads.length;
+    const pct = Math.round((readiness / 5) * 100);
+    const b = badges[car.id];
+
+    return `
+      <div class="garage-card">
+        <div class="garage-top-stripe" style="background:${car.color}"></div>
+        <div class="garage-head">
+          <div>
+            <h3 class="garage-car-title">${car.name}</h3>
+            <div class="garage-meta">${car.powertrain} · Score ${score}/100</div>
+          </div>
+          <span class="quiet-badge" style="background:${b.bg};color:${b.color};">${b.text}</span>
+        </div>
+
+        <div class="readiness-row">
+          <span>Test Drive Readiness</span>
+          <span class="tabular" style="color:${readiness === 5 ? '#059669' : '#475569'}">${readiness}/5 road types</span>
+        </div>
+        <div class="progress-bar" style="margin-bottom:8px;">
+          <div class="progress-fill" style="width:${pct}%;background:${car.color};"></div>
+        </div>
+        <div class="road-dots">
+          ${allRoads.map(r => {
+            const has = car.capturedRoads.includes(r);
+            const rObj = ROAD_TYPES.find(x => x.id === r);
+            return `<span class="road-tag-mini ${has ? '' : 'missing'}">${rObj.short} ${has ? '✓' : '○'}</span>`;
+          }).join('')}
+        </div>
+
+        <div class="garage-stats">
+          <div class="g-stat">
+            <div class="g-stat-lbl">City 30</div>
+            <div class="g-stat-val tabular">${city.toFixed(1)} dB</div>
+          </div>
+          <div class="g-stat">
+            <div class="g-stat-lbl">Hwy 70</div>
+            <div class="g-stat-val tabular">${hwy.toFixed(1)} dB</div>
+          </div>
+          <div class="g-stat">
+            <div class="g-stat-lbl">Overall</div>
+            <div class="g-stat-val tabular">${score}/100</div>
+          </div>
+        </div>
+
+        <div class="garage-actions">
+          <button type="button" class="g-btn primary" onclick="jumpToCompare('${car.id}')">Compare</button>
+          <button type="button" class="g-btn" onclick="jumpToRecord('${car.id}')">Record Drive</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function jumpToCompare(carId) {
+  if (!state.selectedCarIds.includes(carId)) state.selectedCarIds.push(carId);
+  state.expandedBreakdowns[carId] = true;
+  switchTab('compare');
+}
+
+function jumpToRecord(carId) {
+  state.recordCarId = carId;
+  switchTab('record');
+}
+
+function buildShareText() {
+  const rows = CARS.map(c => {
+    const hwy = computeAcoustic(c, 'highway', 70, 'cruise').total;
+    const city = computeAcoustic(c, 'city', 30, 'cruise').total;
+    return { c, hwy, city, score: dbToScore((hwy + city) / 2) };
+  }).sort((a, b) => a.hwy - b.hwy);
+
+  const lines = [
+    'Weekend Test-Drive Cabin Noise Summary (QuietCabin)',
+    '---------------------------------------------------',
+    `Quietest Highway Pick: ${rows[0].c.name} (${rows[0].hwy.toFixed(1)} dB @ 70 mph)`,
+    `Quietest City Pick: 2024 Tesla Model 3 Highland (56.0 dB @ 30 mph)`,
+    '',
+    'Full Ranking (Highway 70 mph / City 30 mph):'
+  ];
+  rows.forEach((r, i) => {
+    lines.push(`${i + 1}. ${r.c.name}: ${r.hwy.toFixed(1)} dB Hwy | ${r.city.toFixed(1)} dB City (Score ${r.score}/100)`);
+  });
+  return lines.join('\n');
+}
+
+function openShareSheet() {
+  const rows = CARS.map(c => {
+    const hwy = computeAcoustic(c, 'highway', 70, 'cruise').total;
+    const city = computeAcoustic(c, 'city', 30, 'cruise').total;
+    return { c, hwy, city };
+  }).sort((a, b) => a.hwy - b.hwy);
+
+  const winner = rows[0];
+  const loudest = rows[rows.length - 1];
+
+  document.getElementById('snapshotCardContent').innerHTML = `
+    <div class="snap-kicker">Weekend Test-Drive Shortlist</div>
+    <h3 class="snap-title">🏆 ${winner.c.name} Wins Overall</h3>
+    ${rows.map((r, i) => `
+      <div class="snap-row">
+        <div class="snap-car">
+          <span class="car-dot" style="background:${r.c.color}"></span>
+          <span>#${i + 1} ${r.c.short}</span>
+        </div>
+        <div class="snap-vals tabular">${r.hwy.toFixed(1)} Hwy · ${r.city.toFixed(1)} City</div>
+      </div>
+    `).join('')}
+    <div class="snap-footer">
+      At 70 mph highway cruise, ${winner.c.short} is ${(loudest.hwy - winner.hwy).toFixed(1)} dB quieter than ${loudest.c.short} (${quieterPctText(winner.hwy, loudest.hwy).toLowerCase()}).
+    </div>
+  `;
+  document.getElementById('shareSheet').classList.add('open');
+}
+
+function closeShareSheet() {
+  document.getElementById('shareSheet').classList.remove('open');
+}
+
+function copyShareSummary() {
+  const text = buildShareText();
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showToast('Comparison summary copied!')).catch(() => showToast('Summary ready to share!'));
+  } else {
+    showToast('Comparison summary copied!');
+  }
+}
+
+function exportSummaryFile() {
+  const blob = new Blob([buildShareText()], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'quietcabin-comparison-summary.txt';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Exported quietcabin-comparison-summary.txt');
+}
+
+/* ============================================================================
+   7. INITIALIZE
+   ============================================================================ */
+renderCompare();
+renderRecord();
+renderGarage();
+</script>
+</body>
+</html>

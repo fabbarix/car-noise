@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+
+  <!-- Sleek modern fastback car silhouette (solid ink with negative-space cabin & wheel cutouts) -->
+  <path fill="#171715" fill-rule="evenodd" d="
+    M 206 544
+    L 206 492
+    C 206 452, 232 426, 274 418
+    L 354 402
+    L 432 308
+    C 456 280, 488 268, 530 268
+    L 636 268
+    C 684 268, 722 288, 750 326
+    L 806 404
+    L 826 412
+    C 850 422, 862 442, 862 470
+    L 862 544
+    C 862 562, 848 576, 830 576
+    L 786 576
+    A 86 86 0 0 0 618 576
+    L 418 576
+    A 86 86 0 0 0 250 576
+    L 234 576
+    C 218 576, 206 562, 206 544 Z
+
+    M 464 320
+    L 404 398
+    L 732 398
+    L 688 336
+    C 672 316, 650 308, 622 308
+    L 522 308
+    C 494 308, 476 312, 464 320 Z
+  "/>
+
+  <!-- Crisp geometric wheels -->
+  <circle cx="334" cy="572" r="56" fill="none" stroke="#171715" stroke-width="34"/>
+  <circle cx="702" cy="572" r="56" fill="none" stroke="#171715" stroke-width="34"/>
+
+  <!-- Bold, readable terracotta acoustic road-noise waveform -->
+  <path d="M 164 716
+           L 236 716
+           C 268 716, 282 652, 314 652
+           C 346 652, 362 778, 394 778
+           C 426 778, 442 666, 474 666
+           C 506 666, 522 760, 554 760
+           C 586 760, 602 688, 634 688
+           C 662 688, 676 716, 708 716
+           L 860 716"
+        fill="none"
+        stroke="#C25838"
+        stroke-width="40"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+</svg>

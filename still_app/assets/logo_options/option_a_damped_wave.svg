@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+  <!-- Subtle Swiss reference baseline -->
+  <line x1="204" y1="512" x2="730" y2="512" stroke="#DDD9CE" stroke-width="10" stroke-linecap="round"/>
+  <!-- Damped acoustic wave settling into stillness -->
+  <path d="M 204 512
+           C 230 332, 266 332, 294 512
+           C 322 662, 358 662, 386 512
+           C 414 404, 448 404, 476 512
+           C 504 574, 536 574, 564 512
+           C 586 484, 608 492, 628 512
+           L 732 512"
+        fill="none"
+        stroke="#171715"
+        stroke-width="46"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+  <!-- Braun terracotta stillness point -->
+  <circle cx="804" cy="512" r="38" fill="#C25838"/>
+</svg>

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+
+  <!-- Sleek filled car silhouette with clean B-pillar split window & terracotta hub dots -->
+  <path fill="#171715" fill-rule="evenodd" d="
+    M 192 536
+    L 192 486
+    C 192 446, 220 420, 266 410
+    L 352 394
+    L 432 300
+    C 458 270, 492 258, 536 258
+    L 648 258
+    C 696 258, 734 278, 762 316
+    L 818 394
+    L 836 402
+    C 860 412, 872 432, 872 460
+    L 872 536
+    C 872 554, 858 568, 840 568
+    L 794 568
+    A 88 88 0 0 0 622 568
+    L 414 568
+    A 88 88 0 0 0 242 568
+    L 220 568
+    C 204 568, 192 554, 192 536 Z
+
+    M 464 310
+    L 404 390
+    L 548 390
+    L 548 300
+    L 520 300
+    C 492 300, 476 304, 464 310 Z
+
+    M 588 300
+    L 588 390
+    L 740 390
+    L 696 326
+    C 680 306, 658 300, 628 300 Z
+  "/>
+
+  <!-- Wheels with solid tires and terracotta center hubs -->
+  <circle cx="328" cy="566" r="58" fill="none" stroke="#171715" stroke-width="34"/>
+  <circle cx="328" cy="566" r="14" fill="#C25838"/>
+  <circle cx="708" cy="566" r="58" fill="none" stroke="#171715" stroke-width="34"/>
+  <circle cx="708" cy="566" r="14" fill="#C25838"/>
+
+  <!-- Bold acoustic road-noise wave underneath -->
+  <path d="M 160 722
+           L 234 722
+           C 266 722, 282 660, 314 660
+           C 346 660, 362 784, 394 784
+           C 426 784, 442 674, 474 674
+           C 506 674, 522 764, 554 764
+           C 586 764, 602 694, 634 694
+           C 664 694, 678 722, 710 722
+           L 864 722"
+        fill="none"
+        stroke="#C25838"
+        stroke-width="40"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+</svg>

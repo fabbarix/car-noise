@@ -1,0 +1,291 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:record/record.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+
+import '../models/car_profile.dart';
+import 'acoustic_dsp.dart';
+
+class DriveSensorController extends ChangeNotifier {
+  final AcousticDsp _dsp = AcousticDsp();
+  final AudioRecorder _recorder = AudioRecorder();
+
+  bool _isRecording = false;
+  bool _isPaused = false;
+  String? _statusMessage;
+
+  RoadType _roadType = RoadType.highway;
+  bool _isWet = false;
+  bool _acOn = false;
+
+  // Live telemetry
+  double _currentDb = 0.0;
+  bool _hasReading = false;
+  double _currentSpeedMph = 0.0;
+  double _currentGForce = 0.0;
+  AccelState _accelState = AccelState.idle;
+  FrequencyBreakdown _breakdown = const FrequencyBreakdown(
+    tireRoadPct: 0,
+    enginePct: 0,
+    windPct: 0,
+  );
+  bool _voiceDetected = false;
+  int _elapsedSeconds = 0;
+
+  final List<AcousticSample> _sessionSamples = [];
+  final List<AcousticSample> _ribbonHistory = [];
+
+  Timer? _clockTimer;
+  StreamSubscription<Uint8List>? _audioSub;
+  StreamSubscription<Position>? _gpsSub;
+  StreamSubscription<UserAccelerometerEvent>? _accelSub;
+
+  int _manualVoiceTicks = 0;
+  double _calibrationDb = 0.0;
+
+  bool get isRecording => _isRecording;
+  bool get isPaused => _isPaused;
+  String? get statusMessage => _statusMessage;
+  RoadType get roadType => _roadType;
+  bool get isWet => _isWet;
+  bool get acOn => _acOn;
+
+  double get currentDb => _currentDb;
+  bool get hasReading => _hasReading;
+  double get currentSpeedMph => _currentSpeedMph;
+  double get currentGForce => _currentGForce;
+  AccelState get accelState => _accelState;
+  FrequencyBreakdown get breakdown => _breakdown;
+  bool get voiceDetected => _voiceDetected;
+  int get elapsedSeconds => _elapsedSeconds;
+
+  List<AcousticSample> get sessionSamples => List.unmodifiable(_sessionSamples);
+  List<AcousticSample> get ribbonHistory => List.unmodifiable(_ribbonHistory);
+
+  double get sessionCleanAvgDb {
+    final clean = _sessionSamples.where((s) => !s.voiceExcluded).toList();
+    if (clean.isEmpty) return _currentDb;
+    return clean.fold<double>(0, (sum, s) => sum + s.dbA) / clean.length;
+  }
+
+  int get voiceExcludedCount =>
+      _sessionSamples.where((s) => s.voiceExcluded).length;
+
+  void setRoadType(RoadType road) {
+    _roadType = road;
+    notifyListeners();
+  }
+
+  void toggleWet() {
+    _isWet = !_isWet;
+    notifyListeners();
+  }
+
+  void toggleAc() {
+    _acOn = !_acOn;
+    notifyListeners();
+  }
+
+  void triggerTestVoiceFilter() {
+    _manualVoiceTicks = 18; // ~1.8s speech exclusion test
+    _voiceDetected = true;
+    notifyListeners();
+  }
+
+  void syncCar(CarProfile car, {double calibrationDb = 0.0}) {
+    _calibrationDb = calibrationDb;
+  }
+
+  Future<bool> start(CarProfile car, {double calibrationDb = 0.0}) async {
+    _calibrationDb = calibrationDb;
+    _statusMessage = null;
+
+    if (_isRecording && _isPaused) {
+      _isPaused = false;
+      notifyListeners();
+      return true;
+    }
+
+    _sessionSamples.clear();
+    _ribbonHistory.clear();
+    _elapsedSeconds = 0;
+    _currentDb = 0.0;
+    _hasReading = false;
+    _currentSpeedMph = 0.0;
+    _currentGForce = 0.0;
+    _accelState = AccelState.idle;
+    _breakdown = const FrequencyBreakdown(
+      tireRoadPct: 0,
+      enginePct: 0,
+      windPct: 0,
+    );
+    _dsp.reset();
+
+    final started = await _startLiveSensors();
+    if (!started) {
+      notifyListeners();
+      return false;
+    }
+
+    _isRecording = true;
+    _isPaused = false;
+
+    _clockTimer?.cancel();
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_isRecording && !_isPaused) {
+        _elapsedSeconds++;
+        notifyListeners();
+      }
+    });
+
+    notifyListeners();
+    return true;
+  }
+
+  void pause() {
+    if (!_isRecording) return;
+    _isPaused = !_isPaused;
+    notifyListeners();
+  }
+
+  List<AcousticSample> stop({bool discard = false}) {
+    final captured = List<AcousticSample>.from(_sessionSamples);
+    _isRecording = false;
+    _isPaused = false;
+    _voiceDetected = false;
+    _manualVoiceTicks = 0;
+    _currentSpeedMph = 0.0;
+    _currentGForce = 0.0;
+    _accelState = AccelState.idle;
+
+    _clockTimer?.cancel();
+    _clockTimer = null;
+
+    _audioSub?.cancel();
+    _audioSub = null;
+    _gpsSub?.cancel();
+    _gpsSub = null;
+    _accelSub?.cancel();
+    _accelSub = null;
+
+    _recorder.stop().catchError((_) => null);
+
+    if (discard) {
+      _sessionSamples.clear();
+    }
+    notifyListeners();
+    return captured;
+  }
+
+  Future<bool> _startLiveSensors() async {
+    try {
+      final hasPerm = await _recorder.hasPermission();
+      if (!hasPerm) {
+        _statusMessage = 'Microphone permission required for live capture.';
+        return false;
+      }
+
+      // Location is optional-graceful: if denied, we still record audio at 0 mph
+      final locPerm = await Geolocator.checkPermission();
+      if (locPerm == LocationPermission.denied) {
+        await Geolocator.requestPermission();
+      }
+
+      // Subscribe to linear acceleration
+      _accelSub = userAccelerometerEventStream().listen((event) {
+        final magMs2 = math.sqrt(
+          event.x * event.x + event.y * event.y + event.z * event.z,
+        );
+        _currentGForce = (magMs2 / 9.80665).clamp(0.0, 1.2);
+        _accelState = _classifyAccel(_currentSpeedMph, _currentGForce);
+      });
+
+      // Subscribe to GPS speed if permitted
+      final finalLoc = await Geolocator.checkPermission();
+      if (finalLoc == LocationPermission.whileInUse ||
+          finalLoc == LocationPermission.always) {
+        _gpsSub = Geolocator.getPositionStream(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.bestForNavigation,
+            distanceFilter: 0,
+          ),
+        ).listen((pos) {
+          final speedMs = math.max(0.0, pos.speed);
+          _currentSpeedMph = speedMs * 2.23694;
+          _accelState = _classifyAccel(_currentSpeedMph, _currentGForce);
+        });
+      }
+
+      // Start PCM16 microphone stream
+      final stream = await _recorder.startStream(
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: AcousticDsp.sampleRate,
+          numChannels: 1,
+        ),
+      );
+
+      DateTime lastEmit = DateTime.fromMillisecondsSinceEpoch(0);
+      _audioSub = stream.listen((chunk) {
+        if (!_isRecording || _isPaused) return;
+        final now = DateTime.now();
+        if (now.difference(lastEmit).inMilliseconds < 100) return;
+        lastEmit = now;
+
+        final res = _dsp.analyzePcm16(
+          chunk,
+          calibrationOffsetDb: _calibrationDb,
+        );
+        _currentDb = res.dbA;
+        _hasReading = true;
+        _breakdown = res.breakdown;
+        _voiceDetected = res.isVoiceDetected || _manualVoiceTicks > 0;
+        if (_manualVoiceTicks > 0) _manualVoiceTicks--;
+
+        _recordSample(now);
+      });
+
+      return true;
+    } catch (e) {
+      _statusMessage = 'Live sensors unavailable on this device ($e).';
+      return false;
+    }
+  }
+
+  AccelState _classifyAccel(double speedMph, double gForce) {
+    if (speedMph < 2.0 && gForce < 0.05) return AccelState.idle;
+    if (gForce >= 0.18) return AccelState.hardAccel;
+    if (gForce >= 0.07) return AccelState.lightAccel;
+    return AccelState.cruise;
+  }
+
+  void _recordSample(DateTime now) {
+    final sample = AcousticSample(
+      timestamp: now,
+      dbA: _currentDb,
+      speedMph: _currentSpeedMph,
+      gForce: _currentGForce,
+      accelState: _accelState,
+      roadType: _roadType,
+      breakdown: _breakdown,
+      voiceExcluded: _voiceDetected,
+      isWet: _isWet,
+      acOn: _acOn,
+    );
+    _sessionSamples.add(sample);
+    _ribbonHistory.add(sample);
+    if (_ribbonHistory.length > 65) {
+      _ribbonHistory.removeAt(0);
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    stop(discard: true);
+    _recorder.dispose();
+    super.dispose();
+  }
+}

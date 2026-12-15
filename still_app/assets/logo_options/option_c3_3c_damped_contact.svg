@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+
+  <!-- Precision architectural monoline car -->
+  <path d="M 248 584
+           L 220 584
+           C 204 584, 194 572, 194 556
+           L 194 506
+           C 194 466, 220 438, 262 430
+           L 348 414
+           L 424 318
+           C 448 290, 480 276, 524 276
+           L 638 276
+           C 684 276, 722 296, 750 334
+           L 806 414
+           L 824 422
+           C 848 432, 860 452, 860 480
+           L 860 556
+           C 860 572, 848 584, 832 584
+           L 790 584"
+        fill="none"
+        stroke="#171715"
+        stroke-width="44"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+  <!-- Underbody rocker -->
+  <line x1="420" y1="584" x2="622" y2="584" stroke="#171715" stroke-width="44" stroke-linecap="round"/>
+
+  <!-- Damped wave road: energetic acoustic wave behind & under rear tire, settling into flat smooth road under front tire -->
+  <path d="M 156 692
+           C 188 692, 200 636, 232 636
+           C 264 636, 280 756, 314 756
+           C 348 756, 366 648, 400 648
+           C 434 648, 452 742, 486 742
+           C 520 742, 538 672, 572 672
+           C 602 672, 622 692, 658 692
+           L 868 692"
+        fill="none"
+        stroke="#C25838"
+        stroke-width="44"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+
+  <!-- Wheels resting cleanly against the road (bottom outer edge y = 584 + 64 + 22 = 670) -->
+  <circle cx="334" cy="584" r="64" fill="#F6F4EF" stroke="#171715" stroke-width="44"/>
+  <circle cx="706" cy="584" r="64" fill="#F6F4EF" stroke="#171715" stroke-width="44"/>
+</svg>

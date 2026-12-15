@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+
+  <!-- Precision architectural monoline car (exact tangent contact with road at y=674) -->
+  <path d="M 248 588
+           L 220 588
+           C 204 588, 194 576, 194 560
+           L 194 510
+           C 194 470, 220 442, 262 434
+           L 348 418
+           L 424 322
+           C 448 294, 480 280, 524 280
+           L 638 280
+           C 684 280, 722 300, 750 338
+           L 806 418
+           L 824 426
+           C 848 436, 860 456, 860 484
+           L 860 560
+           C 860 576, 848 588, 832 588
+           L 790 588"
+        fill="none"
+        stroke="#171715"
+        stroke-width="44"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+  <!-- Underbody rocker -->
+  <line x1="420" y1="588" x2="622" y2="588" stroke="#171715" stroke-width="44" stroke-linecap="round"/>
+
+  <!-- Terracotta road with exact tire contact at x=334 & x=706 (y=696, top edge y=674), waveform between & trailing -->
+  <path d="M 156 696
+           L 354 696
+           C 386 696, 400 768, 430 768
+           C 460 768, 476 640, 506 640
+           C 536 640, 552 752, 582 752
+           C 612 752, 626 696, 658 696
+           L 868 696"
+        fill="none"
+        stroke="#C25838"
+        stroke-width="44"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+
+  <!-- Wheels resting squarely on the road -->
+  <circle cx="334" cy="588" r="64" fill="#F6F4EF" stroke="#171715" stroke-width="44"/>
+  <circle cx="706" cy="588" r="64" fill="#F6F4EF" stroke="#171715" stroke-width="44"/>
+</svg>

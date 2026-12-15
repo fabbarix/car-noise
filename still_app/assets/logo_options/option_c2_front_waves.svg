@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+
+  <!-- Acoustic waves above cabin -->
+  <path d="M 382 320 A 178 178 0 0 1 642 320" fill="none" stroke="#C25838" stroke-width="28" stroke-linecap="round" opacity="0.45"/>
+  <path d="M 426 364 A 118 118 0 0 1 598 364" fill="none" stroke="#C25838" stroke-width="32" stroke-linecap="round"/>
+
+  <!-- Front-view car cabin & body -->
+  <path d="M 314 510
+           L 354 422
+           C 368 394, 392 380, 424 380
+           L 600 380
+           C 632 380, 656 394, 670 422
+           L 710 510"
+        fill="none"
+        stroke="#171715"
+        stroke-width="36"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+  <!-- Lower body rectangle with rounded shoulders -->
+  <rect x="278" y="506" width="468" height="128" rx="34" fill="none" stroke="#171715" stroke-width="36"/>
+  <!-- Headlights -->
+  <circle cx="348" cy="570" r="22" fill="#C25838"/>
+  <circle cx="676" cy="570" r="22" fill="#C25838"/>
+  <!-- Grille / center line -->
+  <line x1="436" y1="570" x2="588" y2="570" stroke="#171715" stroke-width="28" stroke-linecap="round"/>
+  <!-- Tires -->
+  <line x1="336" y1="636" x2="336" y2="684" stroke="#171715" stroke-width="52" stroke-linecap="round"/>
+  <line x1="688" y1="636" x2="688" y2="684" stroke="#171715" stroke-width="52" stroke-linecap="round"/>
+
+  <!-- Road horizon -->
+  <line x1="196" y1="712" x2="828" y2="712" stroke="#171715" stroke-width="32" stroke-linecap="round"/>
+</svg>

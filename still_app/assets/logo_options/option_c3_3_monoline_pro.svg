@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+
+  <!-- Precision architectural monoline car (uniform bold 44px stroke, generous proportions) -->
+  <path d="M 250 568
+           L 222 568
+           C 206 568, 196 556, 196 540
+           L 196 492
+           C 196 454, 222 428, 262 420
+           L 346 404
+           L 422 310
+           C 446 282, 478 268, 520 268
+           L 634 268
+           C 680 268, 718 288, 746 326
+           L 802 404
+           L 820 412
+           C 844 422, 856 442, 856 470
+           L 856 540
+           C 856 556, 844 568, 828 568
+           L 788 568"
+        fill="none"
+        stroke="#171715"
+        stroke-width="42"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+  <!-- Underbody rocker -->
+  <line x1="418" y1="568" x2="622" y2="568" stroke="#171715" stroke-width="42" stroke-linecap="round"/>
+  <!-- Wheels -->
+  <circle cx="334" cy="568" r="62" fill="none" stroke="#171715" stroke-width="42"/>
+  <circle cx="706" cy="568" r="62" fill="none" stroke="#171715" stroke-width="42"/>
+
+  <!-- Damped road-noise waveform (energetic wave settling into calm road) -->
+  <path d="M 164 720
+           L 234 720
+           C 266 720, 280 656, 312 656
+           C 344 656, 360 782, 392 782
+           C 424 782, 440 672, 472 672
+           C 504 672, 520 760, 552 760
+           C 584 760, 600 694, 632 694
+           C 660 694, 676 720, 708 720
+           L 860 720"
+        fill="none"
+        stroke="#C25838"
+        stroke-width="42"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+</svg>

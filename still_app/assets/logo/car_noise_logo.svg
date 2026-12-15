@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+  <path d="M 248 574
+           L 220 574
+           C 204 574, 194 562, 194 546
+           L 194 496
+           C 194 456, 220 428, 262 420
+           L 348 404
+           L 424 308
+           C 448 280, 480 266, 524 266
+           L 638 266
+           C 684 266, 722 286, 750 324
+           L 806 404
+           L 824 412
+           C 848 422, 860 442, 860 470
+           L 860 546
+           C 860 562, 848 574, 832 574
+           L 790 574"
+        fill="none"
+        stroke="#171715"
+        stroke-width="44"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+  <line x1="420" y1="574" x2="622" y2="574" stroke="#171715" stroke-width="44" stroke-linecap="round"/>
+  <path d="M 156 716
+           C 202 716, 220 754, 254 754
+           C 288 754, 300 682, 334 682
+           C 368 682, 384 768, 424 768
+           C 464 768, 480 658, 520 658
+           C 560 658, 576 756, 616 756
+           C 656 756, 672 682, 706 682
+           C 740 682, 758 716, 800 716
+           L 868 716"
+        fill="none"
+        stroke="#C25838"
+        stroke-width="44"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+  <circle cx="334" cy="574" r="64" fill="#F6F4EF" stroke="#171715" stroke-width="44"/>
+  <circle cx="706" cy="574" r="64" fill="#F6F4EF" stroke="#171715" stroke-width="44"/>
+</svg>

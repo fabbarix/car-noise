@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#171715</color>
+    <color name="ic_launcher_foreground_car">#F6F4EF</color>
+    <color name="ic_launcher_foreground_wave">#D96B47</color>
+</resources>

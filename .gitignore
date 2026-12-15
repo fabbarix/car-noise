@@ -1,0 +1,12 @@
+# Editor & agent metadata
+.serena/
+.DS_Store
+
+# Secrets & signing keys (never commit)
+**/key.properties
+**/play-service-account.json
+**/*.jks
+**/*.keystore
+
+# Generated site preview
+_site/

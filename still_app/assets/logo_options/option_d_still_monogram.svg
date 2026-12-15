@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#171715"/>
+  <!-- Swiss geometric 'S' formed by two opposing acoustic channels -->
+  <path d="M 672 340
+           C 672 264, 594 236, 512 236
+           C 408 236, 336 286, 336 372
+           C 336 458, 412 486, 512 512
+           C 612 538, 688 566, 688 652
+           C 688 738, 616 788, 512 788
+           C 430 788, 352 760, 352 684"
+        fill="none"
+        stroke="#F6F4EF"
+        stroke-width="64"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+  <!-- Horizontal stillness bar & terracotta accent -->
+  <circle cx="718" cy="340" r="36" fill="#C25838"/>
+</svg>

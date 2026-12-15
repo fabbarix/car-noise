@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+  <!-- Minimalist geometric cabin roof arch -->
+  <path d="M 212 576
+           L 292 414
+           C 316 366, 360 340, 418 340
+           L 606 340
+           C 664 340, 708 366, 732 414
+           L 812 576"
+        fill="none"
+        stroke="#171715"
+        stroke-width="44"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+  <!-- Calm cabin acoustic baseline -->
+  <line x1="252" y1="652" x2="772" y2="652" stroke="#171715" stroke-width="44" stroke-linecap="round"/>
+  <!-- Damped interior acoustic bars (quiet center) -->
+  <line x1="364" y1="538" x2="364" y2="574" stroke="#171715" stroke-width="34" stroke-linecap="round" opacity="0.45"/>
+  <line x1="438" y1="504" x2="438" y2="574" stroke="#171715" stroke-width="34" stroke-linecap="round" opacity="0.75"/>
+  <line x1="512" y1="472" x2="512" y2="574" stroke="#C25838" stroke-width="38" stroke-linecap="round"/>
+  <line x1="586" y1="504" x2="586" y2="574" stroke="#171715" stroke-width="34" stroke-linecap="round" opacity="0.75"/>
+  <line x1="660" y1="538" x2="660" y2="574" stroke="#171715" stroke-width="34" stroke-linecap="round" opacity="0.45"/>
+</svg>

@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Car Cabin Noise App — 5 Independent UI Models</title>
+  <style>
+    :root {
+      --bg: #0c0f14;
+      --surface: #141923;
+      --surface-hover: #1b2230;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f3f6fb;
+      --muted: #98a4b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top center, #161e2e 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      padding: 20px 28px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: rgba(12, 15, 20, 0.85);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand p {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tab-btn {
+      background: var(--surface);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .tab-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .tab-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Overview Grid */
+    #overview {
+      max-width: 1220px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 32px 24px 56px;
+    }
+    .intro {
+      margin-bottom: 28px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+    .intro h2 {
+      font-size: 1.65rem;
+      letter-spacing: -0.03em;
+    }
+    .intro p {
+      color: var(--muted);
+      max-width: 680px;
+      line-height: 1.5;
+      margin-top: 6px;
+      font-size: 0.94rem;
+    }
+    .shared-badge {
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 10px;
+      line-height: 1.45;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .model-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--accent);
+    }
+    .theme-dot {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .card h3 {
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+    }
+    .card p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .highlights {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.83rem;
+      color: #cbd5e1;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+    .highlights li::before {
+      content: "• ";
+      color: var(--accent);
+      font-weight: bold;
+    }
+    .card-actions {
+      margin-top: auto;
+      padding-top: 8px;
+      display: flex;
+      gap: 10px;
+    }
+    .btn {
+      flex: 1;
+      text-align: center;
+      text-decoration: none;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #06131f;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover { background: var(--surface-hover); }
+
+    /* Embedded Stage */
+    #stage {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      height: calc(100vh - 76px);
+    }
+    #stage.active { display: flex; }
+    .stage-bar {
+      padding: 10px 24px;
+      background: #10151f;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.85rem;
+    }
+    .stage-bar span { color: var(--muted); }
+    .stage-bar strong { color: var(--text); }
+    .stage-bar a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .stage-bar a:hover { text-decoration: underline; }
+    iframe {
+      width: 100%;
+      flex: 1;
+      border: none;
+      background: #0c0f14;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Car Cabin Noise App — 5 Independent UI Models</h1>
+      <p>Interactive Flutter-ready mobile prototypes • Same 4-car dataset, 5 distinct UX paradigms</p>
+    </div>
+    <nav class="nav-tabs" id="navTabs">
+      <button class="tab-btn active" data-view="overview">Overview</button>
+      <button class="tab-btn" data-view="0">1. Cockpit</button>
+      <button class="tab-btn" data-view="1">2. Editorial</button>
+      <button class="tab-btn" data-view="2">3. Acoustic Lab</button>
+      <button class="tab-btn" data-view="3">4. Car Shopper</button>
+      <button class="tab-btn" data-view="4">5. Sound Bubbles</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="overview">
+      <div class="intro">
+        <div>
+          <h2>Explore &amp; Compare All 5 UI Concepts</h2>
+          <p>Each model was designed independently on its own track. Every prototype includes interactive Driver &amp; Passenger recording modes, live voice/speech rejection, one-tap mid-drive road switching (5 road types), 2–4 car apples-to-apples comparison, expandable 3-band frequency breakdowns, and a shareable Garage.</p>
+        </div>
+        <div class="shared-badge">
+          <strong>Shared Test Fleet:</strong><br />
+          2024 Lexus ES 300h • 2024 Tesla Model 3 Highland<br />
+          2024 Mazda CX-5 Turbo • 2023 Honda Civic Touring
+        </div>
+      </div>
+
+      <div class="grid" id="cardGrid"></div>
+    </section>
+
+    <section id="stage">
+      <div class="stage-bar">
+        <div><strong id="stageTitle"></strong> — <span id="stageDesc"></span></div>
+        <a id="stageOpenTab" href="#" target="_blank" rel="noopener">Open in New Tab ↗</a>
+      </div>
+      <iframe id="stageFrame" title="Interactive UI Prototype"></iframe>
+    </section>
+  </main>
+
+  <script>
+    const MODELS = [
+      {
+        num: "Model 1",
+        title: "Precision Automotive Cockpit",
+        theme: "Dark EV Instrument Cluster",
+        file: "model-1-automotive-cockpit.html",
+        desc: "Luxury EV / Porsche / Polestar instrument-cluster aesthetic with high-contrast telemetry arcs and tactile cockpit controls.",
+        highlights: [
+          "Synchronized Virtual Test Track speed & throttle scrubber",
+          "Live multi-car speed-vs-noise curve overlays & ΔdB callouts",
+          "Ultra-glanceable mounted Driver Mode with oversized road pads"
+        ]
+      },
+      {
+        num: "Model 2",
+        title: "Swiss / Braun Editorial Minimalism",
+        theme: "Warm Paper Light Mode",
+        file: "model-2-editorial-minimal.html",
+        desc: "Calm Dieter Rams / Apple Health-inspired typography with a 0–100 Quietness Index and relatable real-world sound anchors.",
+        highlights: [
+          "Quietness Index + sound anchors (Library, Office, Café)",
+          "Scrubbable multi-car slope curves & Acceleration Delta matrix",
+          "Real .csv and Canvas-rendered .png spec card export"
+        ]
+      },
+      {
+        num: "Model 3",
+        title: "Acoustic Lab & Studio Analyzer",
+        theme: "Deep Slate Studio",
+        file: "model-3-acoustic-lab.html",
+        desc: "Audio-engineering clarity inspired by FabFilter & Sonos Pro, built around a 2D driving-condition heatmap and spectral breakdown.",
+        highlights: [
+          "2D Speed × Acceleration Quietness Matrix (tap any cell)",
+          "Expandable 3-band Acoustic Fingerprint + 'Acoustic Why' insight",
+          "60fps live FFT spectrum & vocal-band speech-gate oscilloscope"
+        ]
+      },
+      {
+        num: "Model 4",
+        title: "Car-Shopper Matchup & Decision Cards",
+        theme: "Vibrant Consumer Light Mode",
+        file: "model-4-car-shopper.html",
+        desc: "Built for weekend test-driving and family car shopping with plain-English verdicts, winner badges, and zero chart intimidation.",
+        highlights: [
+          "One-tap Scenario Pills ('70 mph Highway', 'On-Ramp Merge', etc.)",
+          "Ranked podium cards with plain-English loudness percentages",
+          "Passenger 'Fair Comparison Checklist' while recording"
+        ]
+      },
+      {
+        num: "Model 5",
+        title: "Spatial Sound-Bubble & Live Drive Simulator",
+        theme: "Adaptive Twilight Glass",
+        file: "model-5-spatial-simulator.html",
+        desc: "Makes logarithmic decibels intuitive by scaling animated acoustic bubbles to perceived loudness alongside a 2D Drive Pad.",
+        highlights: [
+          "Perceptual Sound Bubbles + '1.0× vs 1.5× louder' multiplier",
+          "Interactive 2D Speed × Acceleration Drive Pad simulator",
+          "Conversation Effort meter (Whisper / Easy Chat / Raised Voice)"
+        ]
+      }
+    ];
+
+    const grid = document.getElementById("cardGrid");
+    const overview = document.getElementById("overview");
+    const stage = document.getElementById("stage");
+    const stageFrame = document.getElementById("stageFrame");
+    const stageTitle = document.getElementById("stageTitle");
+    const stageDesc = document.getElementById("stageDesc");
+    const stageOpenTab = document.getElementById("stageOpenTab");
+    const navTabs = document.querySelectorAll(".tab-btn");
+
+    MODELS.forEach((m, idx) => {
+      const card = document.createElement("article");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="card-top">
+          <span class="model-pill">${m.num}</span>
+          <span class="theme-dot">${m.theme}</span>
+        </div>
+        <h3>${m.title}</h3>
+        <p>${m.desc}</p>
+        <ul class="highlights">${m.highlights.map(h => `<li>${h}</li>`).join("")}</ul>
+        <div class="card-actions">
+          <button class="btn btn-primary" data-open="${idx}">Preview Interactive</button>
+          <a class="btn btn-secondary" href="${m.file}" target="_blank" rel="noopener">Open File ↗</a>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+
+    function showView(view) {
+      navTabs.forEach(btn => btn.classList.toggle("active", btn.dataset.view === String(view)));
+      if (view === "overview") {
+        overview.style.display = "block";
+        stage.classList.remove("active");
+        stageFrame.src = "about:blank";
+      } else {
+        const m = MODELS[Number(view)];
+        overview.style.display = "none";
+        stage.classList.add("active");
+        stageTitle.textContent = `${m.num}: ${m.title}`;
+        stageDesc.textContent = m.theme;
+        stageOpenTab.href = m.file;
+        stageFrame.src = m.file;
+      }
+    }
+
+    navTabs.forEach(btn => btn.addEventListener("click", () => showView(btn.dataset.view)));
+    grid.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-open]");
+      if (btn) showView(btn.dataset.open);
+    });
+  </script>
+</body>
+</html>

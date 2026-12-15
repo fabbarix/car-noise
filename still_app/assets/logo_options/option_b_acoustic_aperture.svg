@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#F6F4EF"/>
+  <!-- Concentric acoustic baffles (top & bottom arcs creating a calm horizontal channel) -->
+  <!-- Outer baffle -->
+  <path d="M 262 426 A 264 264 0 0 1 762 426" fill="none" stroke="#171715" stroke-width="28" stroke-linecap="round" opacity="0.35"/>
+  <path d="M 762 598 A 264 264 0 0 1 262 598" fill="none" stroke="#171715" stroke-width="28" stroke-linecap="round" opacity="0.35"/>
+  <!-- Middle baffle -->
+  <path d="M 332 454 A 188 188 0 0 1 692 454" fill="none" stroke="#171715" stroke-width="38" stroke-linecap="round" opacity="0.7"/>
+  <path d="M 692 570 A 188 188 0 0 1 332 570" fill="none" stroke="#171715" stroke-width="38" stroke-linecap="round" opacity="0.7"/>
+  <!-- Inner acoustic core ring -->
+  <circle cx="512" cy="512" r="108" fill="none" stroke="#171715" stroke-width="44"/>
+  <!-- Quiet center point -->
+  <circle cx="512" cy="512" r="36" fill="#C25838"/>
+</svg>
