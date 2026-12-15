@@ -162,6 +162,83 @@ void main() {
       expect(store.sessions, isEmpty);
     });
 
+    test('new car has no mock data and deleteSession accurately subtracts samples', () async {
+      final store = StillStore();
+      await store.load();
+      final car = await store.addCar(
+        year: 2025,
+        makeModel: 'Rivian R1S',
+        powertrain: 'EV',
+      );
+      expect(car.hasRecordedData, isFalse);
+      expect(car.dbAt(road: RoadType.highway, speedMph: 70), isNull);
+      expect(car.breakdownAt(road: RoadType.highway, speedMph: 70), isNull);
+      expect(car.quietnessScore(), isNull);
+
+      // Save session 1 at 60 mph highway = 60 dB
+      await store.saveDriveSession(
+        carId: car.id,
+        samples: [
+          AcousticSample(
+            timestamp: DateTime.now(),
+            dbA: 60.0,
+            speedMph: 60.0,
+            gForce: 0.02,
+            accelState: AccelState.cruise,
+            roadType: RoadType.highway,
+            breakdown: const FrequencyBreakdown(tireRoadPct: 50, enginePct: 10, windPct: 40),
+            voiceExcluded: false,
+            isWet: false,
+            acOn: false,
+          ),
+        ],
+        durationSeconds: 10,
+        isWet: false,
+        acOn: false,
+      );
+      final sess1Id = store.sessions.first.id;
+
+      // Save session 2 at 60 mph highway = 70 dB (combined avg = 65 dB)
+      await store.saveDriveSession(
+        carId: car.id,
+        samples: [
+          AcousticSample(
+            timestamp: DateTime.now(),
+            dbA: 70.0,
+            speedMph: 60.0,
+            gForce: 0.02,
+            accelState: AccelState.cruise,
+            roadType: RoadType.highway,
+            breakdown: const FrequencyBreakdown(tireRoadPct: 30, enginePct: 30, windPct: 40),
+            voiceExcluded: false,
+            isWet: false,
+            acOn: false,
+          ),
+        ],
+        durationSeconds: 10,
+        isWet: false,
+        acOn: false,
+      );
+      final sess2Id = store.sessions.first.id;
+
+      var updated = store.cars.firstWhere((c) => c.id == car.id);
+      expect(updated.sessionCount, 2);
+      expect(updated.dbAt(road: RoadType.highway, speedMph: 60), closeTo(65.0, 0.01));
+
+      // Delete session 2 -> should revert cleanly to session 1's 60 dB
+      await store.deleteSession(sess2Id);
+      updated = store.cars.firstWhere((c) => c.id == car.id);
+      expect(updated.sessionCount, 1);
+      expect(updated.dbAt(road: RoadType.highway, speedMph: 60), closeTo(60.0, 0.01));
+
+      // Delete session 1 -> back to no data
+      await store.deleteSession(sess1Id);
+      updated = store.cars.firstWhere((c) => c.id == car.id);
+      expect(updated.sessionCount, 0);
+      expect(updated.hasRecordedData, isFalse);
+      expect(updated.dbAt(road: RoadType.highway, speedMph: 60), isNull);
+    });
+
     test('persists averaging window selection (1s, 3s, 5s)', () async {
       final store = StillStore();
       await store.load();

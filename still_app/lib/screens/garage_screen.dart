@@ -198,6 +198,46 @@ class GarageScreen extends StatelessWidget {
     );
   }
 
+  void _confirmDeleteSession(
+    BuildContext context,
+    DriveSessionRecord sess,
+    String carLabel,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: StillColors.surface,
+          title: Text('DELETE SESSION', style: StillTheme.sectionTitle()),
+          content: Text(
+            'Delete this ${sess.durationSeconds}s session (${sess.avgDb.toStringAsFixed(1)} dB) from $carLabel?',
+            style: const TextStyle(
+              fontSize: 13,
+              color: StillColors.inkSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await store.deleteSession(sess.id);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: StillColors.terracotta,
+                foregroundColor: StillColors.surface,
+              ),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _confirmRemoveCar(BuildContext context, CarProfile car) {
     showDialog<void>(
       context: context,
@@ -468,14 +508,31 @@ class GarageScreen extends StatelessWidget {
                           ],
                         ),
                       ),
-                      QuietnessPill(score: q, accent: car.accentColor),
+                      if (q != null)
+                        QuietnessPill(score: q, accent: car.accentColor)
+                      else
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 3.5),
+                          decoration: BoxDecoration(
+                            color: StillColors.well,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: StillColors.hairline),
+                          ),
+                          child: Text(
+                            'NO DATA',
+                            style: StillTheme.eyebrow(
+                              color: StillColors.inkMuted,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   Row(
                     children: [
                       Text(
-                        'CITY 30: ${city.toStringAsFixed(1)} dB',
+                        'CITY 30: ${city != null ? '${city.toStringAsFixed(1)} dB' : '--.- dB'}',
                         style: StillTheme.monoStyle.copyWith(
                           fontSize: 11.5,
                           color: StillColors.inkSecondary,
@@ -483,7 +540,7 @@ class GarageScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 14),
                       Text(
-                        'HWY 70: ${hwy.toStringAsFixed(1)} dB',
+                        'HWY 70: ${hwy != null ? '${hwy.toStringAsFixed(1)} dB' : '--.- dB'}',
                         style: StillTheme.monoStyle.copyWith(
                           fontSize: 11.5,
                           color: StillColors.inkSecondary,
@@ -586,37 +643,39 @@ class GarageScreen extends StatelessWidget {
         // Recorded Sessions Log
         if (store.sessions.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text('RECENT RECORDED SESSIONS', style: StillTheme.sectionTitle()),
+          Text('RECORDED SESSIONS', style: StillTheme.sectionTitle()),
           const SizedBox(height: 8),
-          ...store.sessions.take(5).map((sess) {
+          ...store.sessions.map((sess) {
             final car = store.cars
                 .where((c) => c.id == sess.carId)
                 .firstOrNull;
+            final carLabel = car?.shortName ?? 'Vehicle';
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: EditorialCard(
-                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                padding: const EdgeInsets.fromLTRB(13, 8, 6, 8),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          car?.shortName ?? 'Vehicle',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            carLabel,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        Text(
-                          '${sess.roads.map((r) => r.shortCode).join(' · ')} · ${sess.durationSeconds}s · ${sess.voiceExcludedCount} speech muted',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: StillColors.inkSecondary,
+                          Text(
+                            '${sess.roads.map((r) => r.shortCode).join(' · ')} · ${sess.durationSeconds}s · ${sess.voiceExcludedCount} speech muted',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: StillColors.inkSecondary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     Text(
                       '${sess.avgDb.toStringAsFixed(1)} dB',
@@ -624,6 +683,15 @@ class GarageScreen extends StatelessWidget {
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'Delete session',
+                      onPressed: () =>
+                          _confirmDeleteSession(context, sess, carLabel),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      color: StillColors.terracotta,
+                      visualDensity: VisualDensity.compact,
                     ),
                   ],
                 ),

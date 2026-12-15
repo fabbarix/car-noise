@@ -93,12 +93,24 @@ class _CompareScreenState extends State<CompareScreen> {
     }
 
     // Sort selected cars by quietest at the currently inspected speed & accel
+    // (cars without real recorded data at this point appear at the bottom)
     final ranked = List<CarProfile>.from(cars)
-      ..sort((a, b) => a
-          .dbAt(road: _selectedRoad, speedMph: _inspectSpeedMph, accel: _curveAccel)
-          .compareTo(
-            b.dbAt(road: _selectedRoad, speedMph: _inspectSpeedMph, accel: _curveAccel),
-          ));
+      ..sort((a, b) {
+        final da = a.dbAt(
+          road: _selectedRoad,
+          speedMph: _inspectSpeedMph,
+          accel: _curveAccel,
+        );
+        final db = b.dbAt(
+          road: _selectedRoad,
+          speedMph: _inspectSpeedMph,
+          accel: _curveAccel,
+        );
+        if (da == null && db == null) return 0;
+        if (da == null) return 1;
+        if (db == null) return -1;
+        return da.compareTo(db);
+      });
 
     final quietestDb = ranked.isNotEmpty
         ? ranked.first.dbAt(
@@ -106,7 +118,7 @@ class _CompareScreenState extends State<CompareScreen> {
             speedMph: _inspectSpeedMph,
             accel: _curveAccel,
           )
-        : 60.0;
+        : null;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
@@ -257,8 +269,11 @@ class _CompareScreenState extends State<CompareScreen> {
                   speedMph: _inspectSpeedMph,
                   accel: _curveAccel,
                 );
-                final delta = db - quietestDb;
-                final qScore = SoundAnchor.quietnessIndex(db);
+                final delta = (db != null && quietestDb != null)
+                    ? db - quietestDb
+                    : null;
+                final qScore =
+                    db != null ? SoundAnchor.quietnessIndex(db) : null;
                 return Padding(
                   padding: EdgeInsets.only(bottom: idx == ranked.length - 1 ? 0 : 10),
                   child: Column(
@@ -295,26 +310,31 @@ class _CompareScreenState extends State<CompareScreen> {
                             ),
                           ),
                           Text(
-                            '${db.toStringAsFixed(1)} dB',
+                            db != null ? '${db.toStringAsFixed(1)} dB' : '--.- dB',
                             style: StillTheme.monoStyle.copyWith(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
+                              color: db != null ? StillColors.ink : StillColors.inkMuted,
                             ),
                           ),
                           const SizedBox(width: 8),
                           SizedBox(
-                            width: 54,
+                            width: 58,
                             child: Text(
-                              idx == 0
-                                  ? 'QUIETEST'
-                                  : '+${delta.toStringAsFixed(1)} dB',
+                              db == null
+                                  ? 'NO DATA'
+                                  : (idx == 0
+                                      ? 'QUIETEST'
+                                      : '+${delta!.toStringAsFixed(1)} dB'),
                               textAlign: TextAlign.right,
                               style: StillTheme.monoStyle.copyWith(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
-                                color: idx == 0
-                                    ? StillColors.sage
-                                    : StillColors.inkSecondary,
+                                color: db == null
+                                    ? StillColors.inkMuted
+                                    : (idx == 0
+                                        ? StillColors.sage
+                                        : StillColors.inkSecondary),
                               ),
                             ),
                           ),
@@ -328,7 +348,9 @@ class _CompareScreenState extends State<CompareScreen> {
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(999),
                               child: LinearProgressIndicator(
-                                value: (qScore / 100.0).clamp(0.0, 1.0),
+                                value: qScore != null
+                                    ? (qScore / 100.0).clamp(0.0, 1.0)
+                                    : 0.0,
                                 minHeight: 5,
                                 backgroundColor: StillColors.well,
                                 valueColor: AlwaysStoppedAnimation(car.accentColor),
@@ -337,7 +359,7 @@ class _CompareScreenState extends State<CompareScreen> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            'IDX $qScore',
+                            qScore != null ? 'IDX $qScore' : 'IDX --',
                             style: StillTheme.monoStyle.copyWith(
                               fontSize: 10,
                               color: StillColors.inkMuted,
@@ -349,15 +371,15 @@ class _CompareScreenState extends State<CompareScreen> {
                   ),
                 );
               }),
-              const SizedBox(height: 12),
-              const Divider(height: 1, color: StillColors.hairline),
-              const SizedBox(height: 10),
-              PerceptualAnchorRuler(
-                currentDb: quietestDb,
-                accentColor: ranked.isNotEmpty
-                    ? ranked.first.accentColor
-                    : StillColors.sage,
-              ),
+              if (quietestDb != null) ...[
+                const SizedBox(height: 12),
+                const Divider(height: 1, color: StillColors.hairline),
+                const SizedBox(height: 10),
+                PerceptualAnchorRuler(
+                  currentDb: quietestDb,
+                  accentColor: ranked.first.accentColor,
+                ),
+              ],
             ],
           ),
         ),
@@ -511,7 +533,8 @@ class _CompareScreenState extends State<CompareScreen> {
                   speedMph: _inspectSpeedMph,
                   accel: AccelState.hardAccel,
                 );
-                final penalty = hard - cruise;
+                final penalty =
+                    (hard != null && cruise != null) ? hard - cruise : null;
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 5),
                   child: Row(
@@ -542,21 +565,23 @@ class _CompareScreenState extends State<CompareScreen> {
                           ],
                         ),
                       ),
-                      _MatrixCell(cruise.toStringAsFixed(1)),
-                      _MatrixCell(light.toStringAsFixed(1)),
-                      _MatrixCell(hard.toStringAsFixed(1)),
+                      _MatrixCell(cruise?.toStringAsFixed(1) ?? '--'),
+                      _MatrixCell(light?.toStringAsFixed(1) ?? '--'),
+                      _MatrixCell(hard?.toStringAsFixed(1) ?? '--'),
                       Expanded(
                         child: Text(
-                          '+${penalty.toStringAsFixed(1)}',
+                          penalty != null ? '+${penalty.toStringAsFixed(1)}' : '--',
                           textAlign: TextAlign.right,
                           style: StillTheme.monoStyle.copyWith(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: penalty <= 1.5
-                                ? StillColors.sage
-                                : (penalty >= 5.0
-                                    ? StillColors.terracotta
-                                    : StillColors.ink),
+                            color: penalty == null
+                                ? StillColors.inkMuted
+                                : (penalty <= 1.5
+                                    ? StillColors.sage
+                                    : (penalty >= 5.0
+                                        ? StillColors.terracotta
+                                        : StillColors.ink)),
                           ),
                         ),
                       ),
@@ -627,7 +652,9 @@ class _CompareScreenState extends State<CompareScreen> {
                                 ),
                               ),
                               Text(
-                                'Dominant: ${b.dominantSource}',
+                                b != null
+                                    ? 'Dominant: ${b.dominantSource}'
+                                    : 'No recorded data at this speed',
                                 style: const TextStyle(
                                   fontSize: 11.5,
                                   color: StillColors.inkSecondary,
@@ -637,10 +664,11 @@ class _CompareScreenState extends State<CompareScreen> {
                           ),
                         ),
                         Text(
-                          '${db.toStringAsFixed(1)} dB',
+                          db != null ? '${db.toStringAsFixed(1)} dB' : '--.- dB',
                           style: StillTheme.monoStyle.copyWith(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
+                            color: db != null ? StillColors.ink : StillColors.inkMuted,
                           ),
                         ),
                         const SizedBox(width: 6),
@@ -658,32 +686,43 @@ class _CompareScreenState extends State<CompareScreen> {
                     const SizedBox(height: 10),
                     const Divider(height: 1, color: StillColors.hairline),
                     const SizedBox(height: 10),
-                    _FrequencyBarRow(
-                      label: 'Tire / Road Rumble',
-                      pct: b.tireRoadPct,
-                      color: StillColors.cobalt,
-                    ),
-                    const SizedBox(height: 6),
-                    _FrequencyBarRow(
-                      label: 'Engine / Drivetrain',
-                      pct: b.enginePct,
-                      color: StillColors.terracotta,
-                    ),
-                    const SizedBox(height: 6),
-                    _FrequencyBarRow(
-                      label: 'Wind / Aero',
-                      pct: b.windPct,
-                      color: StillColors.sage,
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      car.editorialNote,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: StillColors.inkSecondary,
+                    if (b != null) ...[
+                      _FrequencyBarRow(
+                        label: 'Tire / Road Rumble',
+                        pct: b.tireRoadPct,
+                        color: StillColors.cobalt,
                       ),
-                    ),
+                      const SizedBox(height: 6),
+                      _FrequencyBarRow(
+                        label: 'Engine / Drivetrain',
+                        pct: b.enginePct,
+                        color: StillColors.terracotta,
+                      ),
+                      const SizedBox(height: 6),
+                      _FrequencyBarRow(
+                        label: 'Wind / Aero',
+                        pct: b.windPct,
+                        color: StillColors.sage,
+                      ),
+                    ] else
+                      const Text(
+                        'Record a drive at this speed and road surface to view frequency breakdown.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: StillColors.inkMuted,
+                        ),
+                      ),
+                    if (car.editorialNote.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        car.editorialNote,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: StillColors.inkSecondary,
+                        ),
+                      ),
+                    ],
                   ],
                 ],
               ),

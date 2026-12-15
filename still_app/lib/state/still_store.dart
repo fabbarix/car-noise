@@ -188,10 +188,6 @@ class StillStore extends ChangeNotifier {
     final color = StillColors.carPalette[_cars.length % StillColors.carPalette.length];
     final shortName = makeModel.length > 18 ? makeModel.substring(0, 18) : makeModel;
 
-    // Neutral baseline until real sessions populate buckets
-    final isEv = powertrain == 'EV';
-    final isHybrid = powertrain == 'Hybrid';
-
     final car = CarProfile(
       id: id,
       year: year,
@@ -199,21 +195,20 @@ class StillStore extends ChangeNotifier {
       shortName: shortName.trim(),
       powertrain: powertrain,
       accentValue: color.toARGB32(),
-      editorialNote: (notes == null || notes.trim().isEmpty)
-          ? 'Custom profile — record highway, city, and rough roads to build full acoustic curves.'
-          : notes.trim(),
-      idleDb: isEv ? 39.5 : (isHybrid ? 42.0 : 44.5),
-      city30Db: isEv ? 57.5 : 59.5,
-      highway70Db: 66.5,
-      highway85Db: 70.2,
-      lightAccelDelta: isEv ? 0.5 : 1.7,
-      hardAccelDelta: isEv ? 1.2 : 5.0,
+      editorialNote: notes?.trim() ?? '',
+      idleDb: 0.0,
+      city30Db: 0.0,
+      highway70Db: 0.0,
+      highway85Db: 0.0,
+      lightAccelDelta: 0.0,
+      hardAccelDelta: 0.0,
       roadSensitivity: 1.0,
-      baseTireShare: isEv ? 0.58 : 0.45,
-      baseEngineShare: isEv ? 0.08 : 0.28,
-      baseWindShare: 0.27,
+      baseTireShare: 0.0,
+      baseEngineShare: 0.0,
+      baseWindShare: 0.0,
       recordedRoads: const {},
       sessionCount: 0,
+      recordedBuckets: const {},
     );
 
     _cars = [car, ..._cars];
@@ -279,8 +274,23 @@ class StillStore extends ChangeNotifier {
     final voiceExcludedCount = samples.where((s) => s.voiceExcluded).length;
     final roadsVisited = cleanSamples.map((s) => s.roadType).toSet();
 
+    // Build per-session bucket deltas so individual sessions can be deleted accurately
+    final sessionBuckets = <String, RecordedBucket>{};
+    for (final s in cleanSamples) {
+      final key = CarProfile.bucketKey(s.roadType, s.speedMph, s.accelState);
+      final existing = sessionBuckets[key] ??
+          const RecordedBucket(
+            sumDb: 0,
+            count: 0,
+            sumTire: 0,
+            sumEngine: 0,
+            sumWind: 0,
+          );
+      sessionBuckets[key] = existing.add(s);
+    }
+
     final record = DriveSessionRecord(
-      id: 'sess-${DateTime.now().millisecondsSinceEpoch}',
+      id: 'sess-${DateTime.now().microsecondsSinceEpoch}-${_idCounter++}',
       carId: carId,
       recordedAt: DateTime.now(),
       durationSeconds: durationSeconds,
@@ -289,6 +299,7 @@ class StillStore extends ChangeNotifier {
       roads: roadsVisited.toList(),
       isWet: isWet,
       acOn: acOn,
+      bucketDeltas: sessionBuckets,
     );
 
     _sessions = [record, ..._sessions];
@@ -297,17 +308,10 @@ class StillStore extends ChangeNotifier {
     if (idx != -1) {
       final car = _cars[idx];
       final updatedBuckets = Map<String, RecordedBucket>.from(car.recordedBuckets);
-      for (final s in cleanSamples) {
-        final key = CarProfile.bucketKey(s.roadType, s.speedMph, s.accelState);
-        final existing = updatedBuckets[key] ??
-            const RecordedBucket(
-              sumDb: 0,
-              count: 0,
-              sumTire: 0,
-              sumEngine: 0,
-              sumWind: 0,
-            );
-        updatedBuckets[key] = existing.add(s);
+      for (final entry in sessionBuckets.entries) {
+        final existing = updatedBuckets[entry.key];
+        updatedBuckets[entry.key] =
+            existing == null ? entry.value : existing.merge(entry.value);
       }
 
       _cars = List<CarProfile>.from(_cars);
@@ -322,21 +326,72 @@ class StillStore extends ChangeNotifier {
     await _persist();
   }
 
+  /// Deletes a single recorded session and subtracts its samples from the car's buckets.
+  Future<void> deleteSession(String sessionId) async {
+    final sessIdx = _sessions.indexWhere((s) => s.id == sessionId);
+    if (sessIdx == -1) return;
+
+    final removed = _sessions[sessIdx];
+    _sessions = List<DriveSessionRecord>.from(_sessions)..removeAt(sessIdx);
+
+    final carIdx = _cars.indexWhere((c) => c.id == removed.carId);
+    if (carIdx != -1) {
+      final car = _cars[carIdx];
+      final remainingForCar =
+          _sessions.where((s) => s.carId == removed.carId).toList();
+      final nextCount =
+          remainingForCar.isEmpty ? 0 : (car.sessionCount > 0 ? car.sessionCount - 1 : 0);
+
+      Map<String, RecordedBucket> updatedBuckets;
+      if (nextCount == 0) {
+        updatedBuckets = const {};
+      } else {
+        updatedBuckets = Map<String, RecordedBucket>.from(car.recordedBuckets);
+        for (final entry in removed.bucketDeltas.entries) {
+          final existing = updatedBuckets[entry.key];
+          if (existing == null) continue;
+          final next = existing.subtract(entry.value);
+          if (next == null) {
+            updatedBuckets.remove(entry.key);
+          } else {
+            updatedBuckets[entry.key] = next;
+          }
+        }
+      }
+
+      final nextRoads = <RoadType>{};
+      for (final s in remainingForCar) {
+        nextRoads.addAll(s.roads);
+      }
+
+      _cars = List<CarProfile>.from(_cars);
+      _cars[carIdx] = car.copyWith(
+        recordedRoads: nextRoads,
+        sessionCount: nextCount,
+        recordedBuckets: updatedBuckets,
+      );
+    }
+
+    notifyListeners();
+    await _persist();
+  }
+
   String buildCsvForCar(CarProfile car, {RoadType? road}) {
     final buf = StringBuffer();
     buf.writeln('Car,Road,Speed_mph,Speed_kmh,Cruise_dBA,LightAccel_dBA,HardAccel_dBA,Tire_Pct,Engine_Pct,Wind_Pct');
     final roads = road != null ? [road] : RoadType.values;
-    const speeds = [0.0, 30.0, 50.0, 70.0, 85.0];
+    const speeds = [0.0, 15.0, 30.0, 45.0, 60.0, 75.0, 90.0];
     for (final r in roads) {
       for (final s in speeds) {
         final cruise = car.dbAt(road: r, speedMph: s, accel: AccelState.cruise);
         final light = car.dbAt(road: r, speedMph: s, accel: AccelState.lightAccel);
         final hard = car.dbAt(road: r, speedMph: s, accel: AccelState.hardAccel);
         final b = car.breakdownAt(road: r, speedMph: s, accel: AccelState.cruise);
+        if (cruise == null && light == null && hard == null) continue;
         buf.writeln(
           '"${car.fullName}",${r.label},${s.toStringAsFixed(0)},${(s * 1.60934).toStringAsFixed(0)},'
-          '${cruise.toStringAsFixed(1)},${light.toStringAsFixed(1)},${hard.toStringAsFixed(1)},'
-          '${b.tireRoadPct.toStringAsFixed(0)},${b.enginePct.toStringAsFixed(0)},${b.windPct.toStringAsFixed(0)}',
+          '${cruise?.toStringAsFixed(1) ?? ''},${light?.toStringAsFixed(1) ?? ''},${hard?.toStringAsFixed(1) ?? ''},'
+          '${b?.tireRoadPct.toStringAsFixed(0) ?? ''},${b?.enginePct.toStringAsFixed(0) ?? ''},${b?.windPct.toStringAsFixed(0) ?? ''}',
         );
       }
     }
@@ -345,13 +400,21 @@ class StillStore extends ChangeNotifier {
 
   String buildTextSummary(CarProfile car) {
     final q = car.quietnessScore();
-    final city = car.dbAt(road: RoadType.city, speedMph: 30).toStringAsFixed(1);
-    final hwy = car.dbAt(road: RoadType.highway, speedMph: 70).toStringAsFixed(1);
-    final hardDelta = car.hardAccelDelta.toStringAsFixed(1);
-    return 'Car Noise — ${car.fullName} (${car.powertrain})\n'
-        'Quietness Index: $q / 100\n'
-        'City 30 mph: $city dB(A) | Highway 70 mph: $hwy dB(A) | Hard Accel: +$hardDelta dB\n'
-        'Roads logged: ${car.recordedRoads.length}/5 (${car.sessionCount} drives)\n'
-        'Note: ${car.editorialNote}';
+    final city = car.dbAt(road: RoadType.city, speedMph: 30);
+    final hwy = car.dbAt(road: RoadType.highway, speedMph: 70);
+    final avg = car.overallAvgDb();
+    final buf = StringBuffer()
+      ..writeln('Car Noise — ${car.fullName} (${car.powertrain})')
+      ..writeln('Quietness Index: ${q != null ? '$q / 100' : 'No data yet'}')
+      ..writeln(
+        'Overall Avg: ${avg != null ? '${avg.toStringAsFixed(1)} dB(A)' : '--'} | '
+        'City 30 mph: ${city != null ? '${city.toStringAsFixed(1)} dB(A)' : '--'} | '
+        'Highway 70 mph: ${hwy != null ? '${hwy.toStringAsFixed(1)} dB(A)' : '--'}',
+      )
+      ..writeln('Roads logged: ${car.recordedRoads.length}/5 (${car.sessionCount} drives)');
+    if (car.editorialNote.isNotEmpty) {
+      buf.write('Note: ${car.editorialNote}');
+    }
+    return buf.toString().trimRight();
   }
 }

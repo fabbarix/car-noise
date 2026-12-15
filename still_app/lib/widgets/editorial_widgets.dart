@@ -328,6 +328,8 @@ class _ShareSpecModalState extends State<ShareSpecModal> {
     final city = car.dbAt(road: RoadType.city, speedMph: 30);
     final hwy = car.dbAt(road: RoadType.highway, speedMph: 70);
     final dirt = car.dbAt(road: RoadType.dirt, speedMph: 30);
+    final avg = car.overallAvgDb();
+    final qScore = car.quietnessScore();
     final b = car.breakdownAt(road: RoadType.highway, speedMph: 70);
 
     return Container(
@@ -385,7 +387,7 @@ class _ShareSpecModalState extends State<ShareSpecModal> {
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          'INDEX ${car.quietnessScore()}',
+                          qScore != null ? 'INDEX $qScore' : 'NO DATA',
                           style: StillTheme.monoStyle.copyWith(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
@@ -415,26 +417,26 @@ class _ShareSpecModalState extends State<ShareSpecModal> {
                   Row(
                     children: [
                       _SpecMetric(
+                        label: 'OVERALL',
+                        value: avg != null ? '${avg.toStringAsFixed(1)} dB' : '--.- dB',
+                        fg: fg,
+                        muted: muted,
+                      ),
+                      _SpecMetric(
                         label: 'CITY 30',
-                        value: '${city.toStringAsFixed(1)} dB',
+                        value: city != null ? '${city.toStringAsFixed(1)} dB' : '--.- dB',
                         fg: fg,
                         muted: muted,
                       ),
                       _SpecMetric(
                         label: 'HWY 70',
-                        value: '${hwy.toStringAsFixed(1)} dB',
+                        value: hwy != null ? '${hwy.toStringAsFixed(1)} dB' : '--.- dB',
                         fg: fg,
                         muted: muted,
                       ),
                       _SpecMetric(
                         label: 'DIRT 30',
-                        value: '${dirt.toStringAsFixed(1)} dB',
-                        fg: fg,
-                        muted: muted,
-                      ),
-                      _SpecMetric(
-                        label: 'HARD ACCEL',
-                        value: '+${car.hardAccelDelta.toStringAsFixed(1)} dB',
+                        value: dirt != null ? '${dirt.toStringAsFixed(1)} dB' : '--.- dB',
                         fg: fg,
                         muted: muted,
                       ),
@@ -442,7 +444,9 @@ class _ShareSpecModalState extends State<ShareSpecModal> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '70 MPH MIX: Tire ${b.tireRoadPct.round()}% · Engine ${b.enginePct.round()}% · Wind ${b.windPct.round()}%',
+                    b != null
+                        ? '70 MPH MIX: Tire ${b.tireRoadPct.round()}% · Engine ${b.enginePct.round()}% · Wind ${b.windPct.round()}%'
+                        : '70 MPH MIX: No highway data recorded yet',
                     style: StillTheme.monoStyle.copyWith(
                       fontSize: 10.5,
                       color: muted,

@@ -75,29 +75,43 @@ class SlopeCurvePainter extends CustomPainter {
       );
     }
 
-    // Draw each selected car's smooth curve
-    const steps = 34;
+    // Draw each selected car's real recorded points/segments (never synthetic mock curves)
     for (final car in cars) {
-      final path = Path();
-      for (int i = 0; i <= steps; i++) {
-        final spd = minSpeed + (maxSpeed - minSpeed) * (i / steps);
-        final db = car.dbAt(road: road, speedMph: spd, accel: accelState);
-        final pt = Offset(_xForSpeed(spd, chartRect), _yForDb(db, chartRect));
-        if (i == 0) {
-          path.moveTo(pt.dx, pt.dy);
-        } else {
-          path.lineTo(pt.dx, pt.dy);
+      final pts = car.recordedCurvePoints(road: road, accel: accelState);
+      if (pts.isEmpty) continue;
+
+      if (pts.length >= 2) {
+        final path = Path();
+        for (int i = 0; i < pts.length; i++) {
+          final offset = Offset(
+            _xForSpeed(pts[i].$1, chartRect),
+            _yForDb(pts[i].$2, chartRect),
+          );
+          if (i == 0) {
+            path.moveTo(offset.dx, offset.dy);
+          } else {
+            path.lineTo(offset.dx, offset.dy);
+          }
         }
+        canvas.drawPath(
+          path,
+          Paint()
+            ..color = car.accentColor
+            ..strokeWidth = 2.3
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round,
+        );
       }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = car.accentColor
-          ..strokeWidth = 2.3
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
+
+      for (final p in pts) {
+        final offset = Offset(
+          _xForSpeed(p.$1, chartRect),
+          _yForDb(p.$2, chartRect),
+        );
+        canvas.drawCircle(offset, 3.6, Paint()..color = StillColors.surface);
+        canvas.drawCircle(offset, 2.5, Paint()..color = car.accentColor);
+      }
     }
 
     // Vertical inspection scrubber line
@@ -110,9 +124,10 @@ class SlopeCurvePainter extends CustomPainter {
         ..strokeWidth = 1.2,
     );
 
-    // Intersection dots at inspectSpeedMph
+    // Intersection dots at inspectSpeedMph (only when real data exists)
     for (final car in cars) {
       final db = car.dbAt(road: road, speedMph: inspectSpeedMph, accel: accelState);
+      if (db == null) continue;
       final y = _yForDb(db, chartRect);
       canvas.drawCircle(
         Offset(scrubX, y),
