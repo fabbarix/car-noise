@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:still_app/main.dart';
 import 'package:still_app/models/car_profile.dart';
 import 'package:still_app/services/acoustic_dsp.dart';
+import 'package:still_app/services/silero_vad_service.dart';
 import 'package:still_app/state/still_store.dart';
 
 void main() {
@@ -62,6 +63,25 @@ void main() {
           res3s.first.breakdown.enginePct +
           res3s.first.breakdown.windPct;
       expect(sum, closeTo(100.0, 0.5));
+    });
+
+    test('SileroVadService state machine rejects brief road spikes and gates sustained speech', () {
+      final vad = SileroVadService();
+      // Brief 2-frame spike (e.g. pothole thump) must NOT trigger speech
+      expect(vad.evaluateProbabilityForTest(0.85), isFalse);
+      expect(vad.evaluateProbabilityForTest(0.80), isFalse);
+      expect(vad.evaluateProbabilityForTest(0.10), isFalse);
+
+      // 3 consecutive frames >= 0.65 confirm speech
+      expect(vad.evaluateProbabilityForTest(0.72), isFalse);
+      expect(vad.evaluateProbabilityForTest(0.78), isFalse);
+      expect(vad.evaluateProbabilityForTest(0.81), isTrue);
+
+      // Holds across brief pause (< 10 frames below 0.45), then releases
+      for (int i = 0; i < SileroVadService.redemptionFrames - 1; i++) {
+        expect(vad.evaluateProbabilityForTest(0.10), isTrue);
+      }
+      expect(vad.evaluateProbabilityForTest(0.10), isFalse);
     });
   });
 

@@ -98,11 +98,16 @@ class AcousticDsp {
   /// Feeds raw PCM16 little-endian audio bytes into the continuous window integrator.
   /// Returns 0 or more completed energy-averaged [DspFrameResult]s whenever a full
   /// [windowSeconds] (1s, 3s, or 5s) window finishes.
+  ///
+  /// When [voiceOverride] is provided (e.g. from neural Silero VAD v5), it is used
+  /// authoritatively for speech gating instead of the legacy spectral heuristic.
   List<DspFrameResult> addPcm16Chunk(
     Uint8List chunk, {
     int windowSeconds = 1,
     double calibrationOffsetDb = 0.0,
     bool forceVoice = false,
+    bool? voiceOverride,
+    double? speechConfidenceOverride,
   }) {
     if (chunk.isEmpty) return const [];
 
@@ -128,17 +133,21 @@ class AcousticDsp {
       );
       offset += _frameBytes;
 
-      _instantVoiceDetected = frame.isVoiceDetected || forceVoice;
+      final bool frameVoice = forceVoice || (voiceOverride ?? frame.isVoiceDetected);
+      final double frameConfidence =
+          speechConfidenceOverride ?? frame.speechConfidence;
+
+      _instantVoiceDetected = frameVoice;
       _totalFrames++;
       _allAPowerSum += frame.aWeightedPower;
       _allLowSum += frame.lowEnergy;
       _allMidSum += frame.midEnergy;
       _allHighSum += frame.highEnergy;
-      if (frame.speechConfidence > _maxSpeechConfidence) {
-        _maxSpeechConfidence = frame.speechConfidence;
+      if (frameConfidence > _maxSpeechConfidence) {
+        _maxSpeechConfidence = frameConfidence;
       }
 
-      if (frame.isVoiceDetected || forceVoice) {
+      if (frameVoice) {
         _voiceFrames++;
       } else {
         _cleanFrames++;

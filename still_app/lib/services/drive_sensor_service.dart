@@ -7,10 +7,13 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import '../models/car_profile.dart';
 import 'acoustic_dsp.dart';
+import 'silero_vad_service.dart';
 
 class DriveSensorController extends ChangeNotifier {
   final AcousticDsp _dsp = AcousticDsp();
+  final SileroVadService _vad = SileroVadService();
   final AudioRecorder _recorder = AudioRecorder();
+  Future<void> _audioPipeline = Future<void>.value();
 
   bool _isRecording = false;
   bool _isPaused = false;
@@ -152,6 +155,7 @@ class DriveSensorController extends ChangeNotifier {
       windPct: 0,
     );
     _dsp.reset();
+    await _vad.reset();
 
     final started = await _startLiveSensors();
     if (!started) {
@@ -248,6 +252,10 @@ class DriveSensorController extends ChangeNotifier {
         });
       }
 
+      // Initialize on-device Silero VAD v5 neural speech detector
+      await _vad.initialize();
+      await _vad.reset();
+
       // Always prefer the phone's built-in microphone (never a car/headset Bluetooth mic,
       // which applies aggressive noise cancellation and distorts cabin dB measurements).
       final builtInMic = await _findBuiltInMic();
@@ -264,34 +272,43 @@ class DriveSensorController extends ChangeNotifier {
 
       _audioSub = stream.listen((chunk) {
         if (!_isRecording || _isPaused) return;
+        // Serialize async Silero VAD v5 inference so frames stay strictly ordered
+        _audioPipeline = _audioPipeline.then((_) async {
+          if (!_isRecording || _isPaused) return;
+          final decisions = await _vad.processPcm16Chunk(chunk);
+          if (!_isRecording || _isPaused) return;
 
-        final results = _dsp.addPcm16Chunk(
-          chunk,
-          windowSeconds: _averagingWindowSeconds,
-          calibrationOffsetDb: _calibrationDb,
-          forceVoice: _manualVoiceWindows > 0,
-        );
+          for (final d in decisions) {
+            final results = _dsp.addPcm16Chunk(
+              d.pcmBytes,
+              windowSeconds: _averagingWindowSeconds,
+              calibrationOffsetDb: _calibrationDb,
+              forceVoice: _manualVoiceWindows > 0,
+              voiceOverride: d.isSpeech,
+              speechConfidenceOverride: d.probability,
+            );
 
-        // Provide immediate visual feedback if speech is currently detected
-        final instantVoice = _dsp.instantVoiceDetected || _manualVoiceWindows > 0;
-        if (results.isEmpty) {
-          if (instantVoice != _voiceDetected) {
-            _voiceDetected = instantVoice;
-            notifyListeners();
+            final instantVoice = d.isSpeech || _manualVoiceWindows > 0;
+            if (results.isEmpty) {
+              if (instantVoice != _voiceDetected) {
+                _voiceDetected = instantVoice;
+                notifyListeners();
+              }
+              continue;
+            }
+
+            final now = DateTime.now();
+            for (final res in results) {
+              _currentDb = res.dbA;
+              _hasReading = true;
+              _breakdown = res.breakdown;
+              _voiceDetected = res.isVoiceDetected;
+              if (_manualVoiceWindows > 0) _manualVoiceWindows--;
+
+              _recordSample(now);
+            }
           }
-          return;
-        }
-
-        final now = DateTime.now();
-        for (final res in results) {
-          _currentDb = res.dbA;
-          _hasReading = true;
-          _breakdown = res.breakdown;
-          _voiceDetected = res.isVoiceDetected;
-          if (_manualVoiceWindows > 0) _manualVoiceWindows--;
-
-          _recordSample(now);
-        }
+        });
       });
 
       return true;
@@ -402,6 +419,7 @@ class DriveSensorController extends ChangeNotifier {
   @override
   void dispose() {
     stop(discard: true);
+    _vad.dispose();
     _recorder.dispose();
     super.dispose();
   }
