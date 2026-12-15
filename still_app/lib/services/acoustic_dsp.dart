@@ -243,6 +243,9 @@ class AcousticDsp {
     // Frequency resolution: 16000 / 256 = 62.5 Hz per bin
     const double binHz = sampleRate / fftSize;
     final half = fftSize ~/ 2;
+    // Hann window mean-square energy gain is 3/8 (0.375); factor of 2.0 accounts
+    // for the one-sided spectrum (positive + negative frequencies) per Parseval's theorem.
+    const double oneSidedHannNorm = 2.0 / (fftSize * fftSize * 0.375);
 
     double aWeightedPower = 0.0;
     double lowEnergy = 1e-9; // 20–250 Hz (Tire/Road rumble)
@@ -256,7 +259,7 @@ class AcousticDsp {
 
     for (int k = 1; k < half; k++) {
       final freq = k * binHz;
-      final magSq = (re[k] * re[k] + im[k] * im[k]) / (fftSize * fftSize);
+      final magSq = (re[k] * re[k] + im[k] * im[k]) * oneSidedHannNorm;
       totalEnergy += magSq;
 
       final aWeightLinear = _aWeightGainLinear(freq);

@@ -252,24 +252,15 @@ class DriveSensorController extends ChangeNotifier {
       // which applies aggressive noise cancellation and distorts cabin dB measurements).
       final builtInMic = await _findBuiltInMic();
 
-      // Start raw PCM16 microphone stream with Bluetooth SCO disabled and no DSP coloring.
-      Stream<Uint8List> stream;
-      try {
-        stream = await _recorder.startStream(
-          _buildRecordConfig(
-            device: builtInMic,
-            audioSource: AndroidAudioSource.unprocessed,
-          ),
-        );
-      } catch (_) {
-        // Fallback for older Android devices that don't support UNPROCESSED audio source
-        stream = await _recorder.startStream(
-          _buildRecordConfig(
-            device: builtInMic,
-            audioSource: AndroidAudioSource.mic,
-          ),
-        );
-      }
+      // Use AndroidAudioSource.mic (not unprocessed, which on Pixel has ~-25 dB lower
+      // CDD gain causing readings to floor at 32 dB) with Bluetooth SCO and all
+      // Android audio effects (AGC, AEC, NS) explicitly disabled.
+      final stream = await _recorder.startStream(
+        _buildRecordConfig(
+          device: builtInMic,
+          audioSource: AndroidAudioSource.mic,
+        ),
+      );
 
       _audioSub = stream.listen((chunk) {
         if (!_isRecording || _isPaused) return;

@@ -26,8 +26,8 @@ void main() {
       }
 
       final res = dsp.analyzePcm16(bytes);
-      expect(res.dbA, greaterThan(55.0));
-      expect(res.dbA, lessThan(95.0));
+      // 1 kHz sine of amplitude 6000/32768 has RMS = -17.76 dBFS -> ~80.2 dB(A) with +98 offset
+      expect(res.dbA, closeTo(80.2, 1.5));
 
       final sum = res.breakdown.tireRoadPct +
           res.breakdown.enginePct +
