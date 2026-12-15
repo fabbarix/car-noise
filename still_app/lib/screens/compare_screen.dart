@@ -5,6 +5,7 @@ import '../state/still_store.dart';
 import '../theme/still_theme.dart';
 import '../widgets/editorial_widgets.dart';
 import '../widgets/slope_curve_painter.dart';
+import 'garage_screen.dart';
 
 class CompareScreen extends StatefulWidget {
   const CompareScreen({
@@ -35,6 +36,61 @@ class _CompareScreenState extends State<CompareScreen> {
     final cars = widget.store.compareCars;
     final allCars = widget.store.cars;
     final unit = widget.store.speedUnit;
+
+    if (allCars.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: EditorialCard(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.show_chart_rounded,
+                  size: 38,
+                  color: StillColors.inkMuted,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'No vehicles to compare yet',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Add vehicles to your garage and log drives to compare cabin noise side by side.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: StillColors.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: () =>
+                      showAddCarDialog(context, widget.store, isFirstCar: true),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add Car'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: StillColors.ink,
+                    foregroundColor: StillColors.surface,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     // Sort selected cars by quietest at the currently inspected speed & accel
     final ranked = List<CarProfile>.from(cars)

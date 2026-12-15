@@ -6,6 +6,7 @@ import '../state/still_store.dart';
 import '../theme/still_theme.dart';
 import '../widgets/decibel_ribbon_painter.dart';
 import '../widgets/editorial_widgets.dart';
+import 'garage_screen.dart';
 
 class DriveScreen extends StatefulWidget {
   const DriveScreen({
@@ -31,14 +32,15 @@ class _DriveScreenState extends State<DriveScreen> {
   }
 
   Future<void> _handleStopAndSave() async {
+    final activeCar = widget.store.activeDriveCar;
     final ctrl = widget.controller;
     final duration = ctrl.elapsedSeconds;
     final isWet = ctrl.isWet;
     final acOn = ctrl.acOn;
     final samples = ctrl.stop();
-    if (samples.isNotEmpty) {
+    if (samples.isNotEmpty && activeCar != null) {
       await widget.store.saveDriveSession(
-        carId: widget.store.activeDriveCar.id,
+        carId: activeCar.id,
         samples: samples,
         durationSeconds: duration,
         isWet: isWet,
@@ -50,7 +52,7 @@ class _DriveScreenState extends State<DriveScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Saved drive to ${widget.store.activeDriveCar.shortName} ($cleanCount clean samples, $mutedCount voice-muted).',
+            'Saved drive to ${activeCar.shortName} ($cleanCount clean samples, $mutedCount voice-muted).',
           ),
         ),
       );
@@ -75,7 +77,7 @@ class _DriveScreenState extends State<DriveScreen> {
                 Text('SELECT VEHICLE TO RECORD', style: StillTheme.sectionTitle()),
                 const SizedBox(height: 10),
                 ...widget.store.cars.map((car) {
-                  final selected = car.id == widget.store.activeDriveCar.id;
+                  final selected = car.id == widget.store.activeDriveCar?.id;
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: Container(
@@ -124,6 +126,61 @@ class _DriveScreenState extends State<DriveScreen> {
   @override
   Widget build(BuildContext context) {
     final car = widget.store.activeDriveCar;
+    if (car == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: EditorialCard(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.directions_car_outlined,
+                  size: 38,
+                  color: StillColors.inkMuted,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'No vehicle selected',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Create your first car profile to start measuring cabin noise.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: StillColors.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: () =>
+                      showAddCarDialog(context, widget.store, isFirstCar: true),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add Your First Car'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: StillColors.ink,
+                    foregroundColor: StillColors.surface,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final ctrl = widget.controller;
     final unit = widget.store.speedUnit;
     final displaySpeed = unit.convertFromMph(ctrl.currentSpeedMph).round();

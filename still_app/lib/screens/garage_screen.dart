@@ -5,128 +5,188 @@ import '../state/still_store.dart';
 import '../theme/still_theme.dart';
 import '../widgets/editorial_widgets.dart';
 
+/// Opens the modal bottom sheet to create a new vehicle profile.
+Future<CarProfile?> showAddCarDialog(
+  BuildContext context,
+  StillStore store, {
+  bool isFirstCar = false,
+}) {
+  final yearCtrl = TextEditingController(text: '2025');
+  final modelCtrl = TextEditingController();
+  final notesCtrl = TextEditingController();
+  String powertrain = 'Hybrid';
+
+  return showModalBottomSheet<CarProfile>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: StillColors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (ctx) {
+      return StatefulBuilder(
+        builder: (ctx, setModalState) {
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              16,
+              18,
+              18 + MediaQuery.of(ctx).viewInsets.bottom,
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    isFirstCar
+                        ? 'ADD YOUR FIRST VEHICLE'
+                        : 'ADD VEHICLE PROFILE',
+                    style: StillTheme.sectionTitle(),
+                  ),
+                  if (isFirstCar) ...[
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Create a vehicle profile to start measuring cabin noise.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: StillColors.inkSecondary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 92,
+                        child: TextField(
+                          controller: yearCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Year',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: modelCtrl,
+                          autofocus: isFirstCar,
+                          decoration: const InputDecoration(
+                            labelText: 'Make & Model (e.g. BMW i4 eDrive40)',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text('POWERTRAIN', style: StillTheme.eyebrow()),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: ['EV', 'Hybrid', 'Turbo', 'ICE'].map((pt) {
+                      final active = powertrain == pt;
+                      return ChoiceChip(
+                        label: Text(pt),
+                        selected: active,
+                        onSelected: (_) => setModalState(() => powertrain = pt),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: notesCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Tires / trim notes (optional)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  ElevatedButton(
+                    onPressed: () async {
+                      if (modelCtrl.text.trim().isEmpty) return;
+                      final year = int.tryParse(yearCtrl.text.trim()) ?? 2025;
+                      final created = await store.addCar(
+                        year: year,
+                        makeModel: modelCtrl.text.trim(),
+                        powertrain: powertrain,
+                        notes: notesCtrl.text.trim(),
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx, created);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: StillColors.ink,
+                      foregroundColor: StillColors.surface,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: const Text(
+                      'Create Car Profile',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
 class GarageScreen extends StatelessWidget {
   const GarageScreen({
     super.key,
     required this.store,
     required this.onDriveCar,
+    this.onCarRemoved,
   });
 
   final StillStore store;
   final ValueChanged<CarProfile> onDriveCar;
+  final ValueChanged<CarProfile>? onCarRemoved;
 
-  void _showAddCarDialog(BuildContext context) {
-    final yearCtrl = TextEditingController(text: '2025');
-    final modelCtrl = TextEditingController();
-    final notesCtrl = TextEditingController();
-    String powertrain = 'Hybrid';
-
-    showModalBottomSheet<void>(
+  void _confirmRemoveCar(BuildContext context, CarProfile car) {
+    showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: StillColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                18,
-                16,
-                18,
-                18 + MediaQuery.of(ctx).viewInsets.bottom,
+        return AlertDialog(
+          backgroundColor: StillColors.surface,
+          title: Text('REMOVE VEHICLE', style: StillTheme.sectionTitle()),
+          content: Text(
+            'Remove ${car.fullName} from your garage? This will also delete its recorded sessions.',
+            style: const TextStyle(
+              fontSize: 13,
+              color: StillColors.inkSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                onCarRemoved?.call(car);
+                await store.removeCar(car.id);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: StillColors.terracotta,
+                foregroundColor: StillColors.surface,
               ),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('ADD VEHICLE PROFILE', style: StillTheme.sectionTitle()),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: 92,
-                          child: TextField(
-                            controller: yearCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Year',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: modelCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Make & Model (e.g. BMW i4 eDrive40)',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text('POWERTRAIN', style: StillTheme.eyebrow()),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      children: ['EV', 'Hybrid', 'Turbo', 'ICE'].map((pt) {
-                        final active = powertrain == pt;
-                        return ChoiceChip(
-                          label: Text(pt),
-                          selected: active,
-                          onSelected: (_) => setModalState(() => powertrain = pt),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: notesCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Tires / trim notes (optional)',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    ElevatedButton(
-                      onPressed: () async {
-                        if (modelCtrl.text.trim().isEmpty) return;
-                        final year = int.tryParse(yearCtrl.text.trim()) ?? 2025;
-                        await store.addCar(
-                          year: year,
-                          makeModel: modelCtrl.text.trim(),
-                          powertrain: powertrain,
-                          notes: notesCtrl.text.trim(),
-                        );
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: StillColors.ink,
-                        foregroundColor: StillColors.surface,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        'Create Car Profile',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
+              child: const Text('Remove'),
+            ),
+          ],
         );
       },
     );
@@ -242,7 +302,11 @@ class GarageScreen extends StatelessWidget {
                   color: StillColors.inkSecondary,
                 ),
                 ElevatedButton.icon(
-                  onPressed: () => _showAddCarDialog(context),
+                  onPressed: () => showAddCarDialog(
+                    context,
+                    store,
+                    isFirstCar: store.cars.isEmpty,
+                  ),
                   icon: const Icon(Icons.add_rounded, size: 16),
                   label: const Text('Add Car'),
                   style: ElevatedButton.styleFrom(
@@ -264,6 +328,55 @@ class GarageScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
+
+        // Empty Garage State
+        if (store.cars.isEmpty)
+          EditorialCard(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 26),
+            child: Column(
+              children: [
+                const Icon(
+                  Icons.directions_car_outlined,
+                  size: 34,
+                  color: StillColors.inkMuted,
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'No vehicles in your garage yet',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Add your first vehicle to record cabin noise and compare cars.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: StillColors.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                ElevatedButton.icon(
+                  onPressed: () =>
+                      showAddCarDialog(context, store, isFirstCar: true),
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('Add Your First Car'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: StillColors.ink,
+                    foregroundColor: StillColors.surface,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
 
         // Car Profile Cards
         ...store.cars.map((car) {
@@ -375,7 +488,7 @@ class GarageScreen extends StatelessWidget {
                   const Divider(height: 1, color: StillColors.hairline),
                   const SizedBox(height: 8),
 
-                  // Quick Actions: Drive & Share
+                  // Quick Actions: Drive, Share & Remove
                   Row(
                     children: [
                       Expanded(
@@ -383,7 +496,7 @@ class GarageScreen extends StatelessWidget {
                           onPressed: () => onDriveCar(car),
                           icon: const Icon(Icons.fiber_manual_record_rounded,
                               size: 14),
-                          label: const Text('Record Drive'),
+                          label: const Text('Record'),
                           style: TextButton.styleFrom(
                             foregroundColor: StillColors.ink,
                             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -395,12 +508,19 @@ class GarageScreen extends StatelessWidget {
                         child: TextButton.icon(
                           onPressed: () => _openShareSheet(context, car),
                           icon: const Icon(Icons.ios_share_rounded, size: 15),
-                          label: const Text('Share / Export'),
+                          label: const Text('Share'),
                           style: TextButton.styleFrom(
                             foregroundColor: StillColors.inkSecondary,
                             padding: const EdgeInsets.symmetric(vertical: 6),
                           ),
                         ),
+                      ),
+                      Container(width: 1, height: 18, color: StillColors.hairline),
+                      IconButton(
+                        tooltip: 'Remove vehicle',
+                        onPressed: () => _confirmRemoveCar(context, car),
+                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                        color: StillColors.terracotta,
                       ),
                     ],
                   ),

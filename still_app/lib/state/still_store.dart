@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../data/seed_cars.dart';
 import '../models/car_profile.dart';
 import '../theme/still_theme.dart';
 
@@ -12,18 +11,14 @@ class StillStore extends ChangeNotifier {
   static const _kUnitKey = 'still_speed_unit_v1';
   static const _kCalibrationKey = 'still_mic_calibration_v1';
 
-  List<CarProfile> _cars = buildSeedCars();
+  List<CarProfile> _cars = [];
   List<DriveSessionRecord> _sessions = [];
   SpeedUnit _speedUnit = SpeedUnit.mph;
   double _micCalibrationDb = 0.0;
 
-  String _activeDriveCarId = 'lexus-es300h';
-  List<String> _compareCarIds = [
-    'lexus-es300h',
-    'tesla-m3-highland',
-    'mazda-cx5-turbo',
-    'honda-civic-touring',
-  ];
+  String? _activeDriveCarId;
+  List<String> _compareCarIds = [];
+  int _idCounter = 0;
 
   bool _loaded = false;
 
@@ -33,10 +28,13 @@ class StillStore extends ChangeNotifier {
   double get micCalibrationDb => _micCalibrationDb;
   bool get isLoaded => _loaded;
 
-  CarProfile get activeDriveCar => _cars.firstWhere(
-        (c) => c.id == _activeDriveCarId,
-        orElse: () => _cars.first,
-      );
+  CarProfile? get activeDriveCar {
+    if (_cars.isEmpty) return null;
+    return _cars.firstWhere(
+      (c) => c.id == _activeDriveCarId,
+      orElse: () => _cars.first,
+    );
+  }
 
   List<String> get compareCarIds => List.unmodifiable(_compareCarIds);
 
@@ -51,15 +49,14 @@ class StillStore extends ChangeNotifier {
     if (carsJson != null) {
       try {
         final decoded = jsonDecode(carsJson) as List<dynamic>;
-        final parsed = decoded
+        _cars = decoded
             .map((e) => CarProfile.fromJson(e as Map<String, dynamic>))
             .toList();
-        if (parsed.isNotEmpty) {
-          _cars = parsed;
-        }
       } catch (_) {
-        _cars = buildSeedCars();
+        _cars = [];
       }
+    } else {
+      _cars = [];
     }
 
     final sessionsJson = prefs.getString(_kSessionsKey);
@@ -85,13 +82,18 @@ class StillStore extends ChangeNotifier {
     _micCalibrationDb = prefs.getDouble(_kCalibrationKey) ?? 0.0;
 
     // Ensure valid selections
-    if (!_cars.any((c) => c.id == _activeDriveCarId)) {
-      _activeDriveCarId = _cars.first.id;
-    }
-    _compareCarIds =
-        _compareCarIds.where((id) => _cars.any((c) => c.id == id)).toList();
-    if (_compareCarIds.length < 2) {
-      _compareCarIds = _cars.take(4).map((c) => c.id).toList();
+    if (_cars.isEmpty) {
+      _activeDriveCarId = null;
+      _compareCarIds = [];
+    } else {
+      if (!_cars.any((c) => c.id == _activeDriveCarId)) {
+        _activeDriveCarId = _cars.first.id;
+      }
+      _compareCarIds =
+          _compareCarIds.where((id) => _cars.any((c) => c.id == id)).toList();
+      if (_compareCarIds.length < 2) {
+        _compareCarIds = _cars.take(4).map((c) => c.id).toList();
+      }
     }
 
     _loaded = true;
@@ -164,7 +166,7 @@ class StillStore extends ChangeNotifier {
     required String powertrain,
     String? notes,
   }) async {
-    final id = 'car-${DateTime.now().millisecondsSinceEpoch}';
+    final id = 'car-${DateTime.now().microsecondsSinceEpoch}-${_idCounter++}';
     final color = StillColors.carPalette[_cars.length % StillColors.carPalette.length];
     final shortName = makeModel.length > 18 ? makeModel.substring(0, 18) : makeModel;
 
@@ -198,9 +200,34 @@ class StillStore extends ChangeNotifier {
 
     _cars = [car, ..._cars];
     _activeDriveCarId = car.id;
+    if (_compareCarIds.length < 4 && !_compareCarIds.contains(car.id)) {
+      _compareCarIds = [..._compareCarIds, car.id];
+    }
     notifyListeners();
     await _persist();
     return car;
+  }
+
+  Future<void> removeCar(String carId) async {
+    _cars = _cars.where((c) => c.id != carId).toList();
+    _sessions = _sessions.where((s) => s.carId != carId).toList();
+    _compareCarIds = _compareCarIds.where((id) => id != carId).toList();
+
+    if (_cars.isEmpty) {
+      _activeDriveCarId = null;
+      _compareCarIds = [];
+    } else {
+      if (_activeDriveCarId == carId ||
+          !_cars.any((c) => c.id == _activeDriveCarId)) {
+        _activeDriveCarId = _cars.first.id;
+      }
+      if (_compareCarIds.length < 2) {
+        _compareCarIds = _cars.take(4).map((c) => c.id).toList();
+      }
+    }
+
+    notifyListeners();
+    await _persist();
   }
 
   Future<void> saveDriveSession({

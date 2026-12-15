@@ -28,10 +28,13 @@ class _StillAppState extends State<StillApp> {
   void initState() {
     super.initState();
     _store.load().then((_) {
-      _driveController.syncCar(
-        _store.activeDriveCar,
-        calibrationDb: _store.micCalibrationDb,
-      );
+      final activeCar = _store.activeDriveCar;
+      if (activeCar != null) {
+        _driveController.syncCar(
+          activeCar,
+          calibrationDb: _store.micCalibrationDb,
+        );
+      }
     });
   }
 
@@ -103,6 +106,34 @@ class StillShell extends StatefulWidget {
 
 class _StillShellState extends State<StillShell> {
   int _tabIndex = 0;
+  bool _promptedFirstCar = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_maybePromptFirstCar);
+    _maybePromptFirstCar();
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_maybePromptFirstCar);
+    super.dispose();
+  }
+
+  void _maybePromptFirstCar() {
+    if (_promptedFirstCar) return;
+    if (!widget.store.isLoaded) return;
+    if (widget.store.cars.isNotEmpty) {
+      _promptedFirstCar = true;
+      return;
+    }
+    _promptedFirstCar = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.store.cars.isNotEmpty) return;
+      showAddCarDialog(context, widget.store, isFirstCar: true);
+    });
+  }
 
   void _jumpToDrive(CarProfile car) {
     widget.store.setActiveDriveCar(car.id);
@@ -111,6 +142,13 @@ class _StillShellState extends State<StillShell> {
       calibrationDb: widget.store.micCalibrationDb,
     );
     setState(() => _tabIndex = 0);
+  }
+
+  void _handleCarRemoved(CarProfile car) {
+    if (widget.driveController.isRecording &&
+        widget.store.activeDriveCar?.id == car.id) {
+      widget.driveController.stop(discard: true);
+    }
   }
 
   @override
@@ -190,6 +228,7 @@ class _StillShellState extends State<StillShell> {
               GarageScreen(
                 store: widget.store,
                 onDriveCar: _jumpToDrive,
+                onCarRemoved: _handleCarRemoved,
               ),
             ],
           ),

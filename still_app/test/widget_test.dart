@@ -39,9 +39,16 @@ void main() {
   });
 
   group('StillStore & CarProfile', () {
-    test('enforces 2 to 4 cars for comparison', () async {
+    test('starts empty, enforces 2 to 4 cars for comparison, and removes cars', () async {
       final store = StillStore();
       await store.load();
+      expect(store.cars, isEmpty);
+      expect(store.activeDriveCar, isNull);
+
+      final c1 = await store.addCar(year: 2024, makeModel: 'Lexus ES 300h', powertrain: 'Hybrid');
+      await store.addCar(year: 2024, makeModel: 'Tesla Model 3', powertrain: 'EV');
+      await store.addCar(year: 2024, makeModel: 'Mazda CX-5', powertrain: 'Turbo');
+      await store.addCar(year: 2024, makeModel: 'Honda Civic', powertrain: 'ICE');
       expect(store.compareCarIds.length, 4);
 
       // Removing down to 2 is allowed
@@ -52,12 +59,21 @@ void main() {
       // Removing below 2 is blocked
       expect(store.toggleCompareCar(store.compareCarIds.last), isNotNull);
       expect(store.compareCarIds.length, 2);
+
+      // Removing a car from garage updates store cleanly
+      await store.removeCar(c1.id);
+      expect(store.cars.length, 3);
+      expect(store.cars.any((c) => c.id == c1.id), isFalse);
     });
 
     test('saves drive session and excludes voice samples from cabin average', () async {
       final store = StillStore();
       await store.load();
-      final car = store.cars.first;
+      final car = await store.addCar(
+        year: 2025,
+        makeModel: 'BMW i4',
+        powertrain: 'EV',
+      );
       final beforeSessions = car.sessionCount;
 
       final samples = <AcousticSample>[
@@ -112,26 +128,33 @@ void main() {
     });
   });
 
-  testWidgets('STILL app renders Drive, Compare, and Garage tabs smoothly',
+  testWidgets('Prompts to create first car on empty launch, then navigates tabs',
       (WidgetTester tester) async {
     await tester.pumpWidget(const StillApp());
     await tester.pumpAndSettle();
 
     expect(find.text('CAR NOISE'), findsOneWidget);
+    // Create-car dialog appears automatically when garage is empty
+    expect(find.text('ADD YOUR FIRST VEHICLE'), findsOneWidget);
+
+    await tester.enterText(
+      find.byType(EditableText).at(1),
+      'Volvo EX30',
+    );
+    await tester.tap(find.text('Create Car Profile'));
+    await tester.pumpAndSettle();
+
     expect(find.text('ROAD SURFACE (ONE-TAP)'), findsOneWidget);
 
     // Switch to Compare tab
     await tester.tap(find.text('COMPARE'));
     await tester.pumpAndSettle();
     expect(find.text('QUIETNESS INDEX LEADERBOARD'), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, -350));
-    await tester.pumpAndSettle();
-    expect(find.text('SPEED SLOPE CURVES'), findsOneWidget);
 
-    // Switch to Garage tab
+    // Switch to Garage tab and confirm created car is present
     await tester.tap(find.text('GARAGE'));
     await tester.pumpAndSettle();
     expect(find.text('LOCAL GARAGE'), findsOneWidget);
-    expect(find.text('2024 Lexus ES 300h'), findsOneWidget);
+    expect(find.text('2025 Volvo EX30'), findsOneWidget);
   });
 }
