@@ -250,38 +250,29 @@ class _DriveScreenState extends State<DriveScreen> {
         ),
         const SizedBox(height: 10),
 
-        // Live Sensor Status & Speed Units
+        // Averaging Window (1s / 3s / 5s) & Speed Units
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: StillColors.well,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: StillColors.hairline),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.sensors_rounded,
-                    size: 13,
-                    color: ctrl.isRecording
-                        ? StillColors.sage
-                        : StillColors.inkMuted,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    'LIVE SENSORS',
-                    style: StillTheme.eyebrow(
-                      color: ctrl.isRecording
-                          ? StillColors.ink
-                          : StillColors.inkSecondary,
-                    ),
-                  ),
-                ],
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('AVG', style: StillTheme.eyebrow()),
+                const SizedBox(width: 7),
+                TactileSegmented<int>(
+                  value: widget.store.averagingWindowSeconds,
+                  compact: true,
+                  options: const [
+                    (1, '1s'),
+                    (3, '3s'),
+                    (5, '5s'),
+                  ],
+                  onChanged: (sec) {
+                    widget.store.setAveragingWindowSeconds(sec);
+                    ctrl.setAveragingWindowSeconds(sec);
+                  },
+                ),
+              ],
             ),
             GestureDetector(
               onTap: widget.store.toggleSpeedUnit,
@@ -409,6 +400,8 @@ class _DriveScreenState extends State<DriveScreen> {
                     ctrl.start(
                       car,
                       calibrationDb: widget.store.micCalibrationDb,
+                      averagingWindowSeconds:
+                          widget.store.averagingWindowSeconds,
                     );
                   } else {
                     ctrl.pause();
@@ -560,7 +553,9 @@ class _DriveScreenState extends State<DriveScreen> {
                     child: Text(
                       ctrl.hasReading
                           ? '≈ $anchorLabel'
-                          : 'Tap Start Recording to measure',
+                          : (ctrl.isRecording
+                              ? 'Sampling ${ctrl.averagingWindowSeconds}s window…'
+                              : 'Tap Start Recording to measure'),
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 13.5,
@@ -710,7 +705,11 @@ class _DriveScreenState extends State<DriveScreen> {
                         QuietnessPill(score: quietIdx, accent: car.accentColor),
                       const SizedBox(height: 4),
                       Text(
-                        ctrl.hasReading ? '≈ $anchorLabel' : 'Standby',
+                        ctrl.hasReading
+                            ? '≈ $anchorLabel'
+                            : (ctrl.isRecording
+                                ? 'Sampling ${ctrl.averagingWindowSeconds}s…'
+                                : 'Standby'),
                         style: const TextStyle(
                           fontSize: 11.5,
                           color: StillColors.inkSecondary,

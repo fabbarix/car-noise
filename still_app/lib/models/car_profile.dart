@@ -297,7 +297,7 @@ class CarProfile {
     // Check if we have real recorded telemetry for this exact bucket
     final key = bucketKey(road, speedMph, accel);
     final bucket = recordedBuckets[key];
-    if (bucket != null && bucket.count >= 5) {
+    if (bucket != null && bucket.count >= 1) {
       return bucket.avgDb;
     }
 
@@ -370,7 +370,7 @@ class CarProfile {
     final effectiveRoad = road ?? RoadType.highway;
     final key = bucketKey(effectiveRoad, speedMph, accel);
     final bucket = recordedBuckets[key];
-    if (bucket != null && bucket.count >= 5) {
+    if (bucket != null && bucket.count >= 1) {
       final total = bucket.avgTire + bucket.avgEngine + bucket.avgWind;
       if (total > 0) {
         return FrequencyBreakdown(

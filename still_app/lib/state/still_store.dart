@@ -10,11 +10,15 @@ class StillStore extends ChangeNotifier {
   static const _kSessionsKey = 'still_sessions_v1';
   static const _kUnitKey = 'still_speed_unit_v1';
   static const _kCalibrationKey = 'still_mic_calibration_v1';
+  static const _kAveragingWindowKey = 'still_avg_window_sec_v1';
+
+  static const List<int> validAveragingWindows = [1, 3, 5];
 
   List<CarProfile> _cars = [];
   List<DriveSessionRecord> _sessions = [];
   SpeedUnit _speedUnit = SpeedUnit.mph;
   double _micCalibrationDb = 0.0;
+  int _averagingWindowSeconds = 1;
 
   String? _activeDriveCarId;
   List<String> _compareCarIds = [];
@@ -26,6 +30,7 @@ class StillStore extends ChangeNotifier {
   List<DriveSessionRecord> get sessions => List.unmodifiable(_sessions);
   SpeedUnit get speedUnit => _speedUnit;
   double get micCalibrationDb => _micCalibrationDb;
+  int get averagingWindowSeconds => _averagingWindowSeconds;
   bool get isLoaded => _loaded;
 
   CarProfile? get activeDriveCar {
@@ -80,6 +85,10 @@ class StillStore extends ChangeNotifier {
     }
 
     _micCalibrationDb = prefs.getDouble(_kCalibrationKey) ?? 0.0;
+    final savedWindow = prefs.getInt(_kAveragingWindowKey);
+    if (savedWindow != null && validAveragingWindows.contains(savedWindow)) {
+      _averagingWindowSeconds = savedWindow;
+    }
 
     // Ensure valid selections
     if (_cars.isEmpty) {
@@ -112,6 +121,7 @@ class StillStore extends ChangeNotifier {
     );
     await prefs.setString(_kUnitKey, _speedUnit.name);
     await prefs.setDouble(_kCalibrationKey, _micCalibrationDb);
+    await prefs.setInt(_kAveragingWindowKey, _averagingWindowSeconds);
   }
 
   void setActiveDriveCar(String carId) {
@@ -136,6 +146,14 @@ class StillStore extends ChangeNotifier {
 
   void setMicCalibrationDb(double offsetDb) {
     _micCalibrationDb = offsetDb.clamp(-12.0, 12.0);
+    notifyListeners();
+    _persist();
+  }
+
+  void setAveragingWindowSeconds(int seconds) {
+    if (!validAveragingWindows.contains(seconds)) return;
+    if (_averagingWindowSeconds == seconds) return;
+    _averagingWindowSeconds = seconds;
     notifyListeners();
     _persist();
   }
@@ -226,6 +244,22 @@ class StillStore extends ChangeNotifier {
       }
     }
 
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Erases all recorded acoustic data and sessions for a car while keeping the profile.
+  Future<void> clearCarData(String carId) async {
+    _sessions = _sessions.where((s) => s.carId != carId).toList();
+    final idx = _cars.indexWhere((c) => c.id == carId);
+    if (idx != -1) {
+      _cars = List<CarProfile>.from(_cars);
+      _cars[idx] = _cars[idx].copyWith(
+        recordedRoads: const {},
+        sessionCount: 0,
+        recordedBuckets: const {},
+      );
+    }
     notifyListeners();
     await _persist();
   }

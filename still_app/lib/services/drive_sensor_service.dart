@@ -42,8 +42,9 @@ class DriveSensorController extends ChangeNotifier {
   StreamSubscription<Position>? _gpsSub;
   StreamSubscription<UserAccelerometerEvent>? _accelSub;
 
-  int _manualVoiceTicks = 0;
+  int _manualVoiceWindows = 0;
   double _calibrationDb = 0.0;
+  int _averagingWindowSeconds = 1;
 
   bool get isRecording => _isRecording;
   bool get isPaused => _isPaused;
@@ -51,6 +52,7 @@ class DriveSensorController extends ChangeNotifier {
   RoadType get roadType => _roadType;
   bool get isWet => _isWet;
   bool get acOn => _acOn;
+  int get averagingWindowSeconds => _averagingWindowSeconds;
 
   double get currentDb => _currentDb;
   bool get hasReading => _hasReading;
@@ -89,17 +91,45 @@ class DriveSensorController extends ChangeNotifier {
   }
 
   void triggerTestVoiceFilter() {
-    _manualVoiceTicks = 18; // ~1.8s speech exclusion test
+    _manualVoiceWindows = 1; // Exclude current averaging window as speech test
     _voiceDetected = true;
     notifyListeners();
   }
 
-  void syncCar(CarProfile car, {double calibrationDb = 0.0}) {
-    _calibrationDb = calibrationDb;
+  void setAveragingWindowSeconds(int seconds) {
+    if (seconds != 1 && seconds != 3 && seconds != 5) return;
+    if (_averagingWindowSeconds == seconds) return;
+    _averagingWindowSeconds = seconds;
+    _dsp.resetWindow();
+    notifyListeners();
   }
 
-  Future<bool> start(CarProfile car, {double calibrationDb = 0.0}) async {
+  void syncCar(
+    CarProfile car, {
+    double calibrationDb = 0.0,
+    int? averagingWindowSeconds,
+  }) {
     _calibrationDb = calibrationDb;
+    if (averagingWindowSeconds != null &&
+        (averagingWindowSeconds == 1 ||
+            averagingWindowSeconds == 3 ||
+            averagingWindowSeconds == 5)) {
+      _averagingWindowSeconds = averagingWindowSeconds;
+    }
+  }
+
+  Future<bool> start(
+    CarProfile car, {
+    double calibrationDb = 0.0,
+    int? averagingWindowSeconds,
+  }) async {
+    _calibrationDb = calibrationDb;
+    if (averagingWindowSeconds != null &&
+        (averagingWindowSeconds == 1 ||
+            averagingWindowSeconds == 3 ||
+            averagingWindowSeconds == 5)) {
+      _averagingWindowSeconds = averagingWindowSeconds;
+    }
     _statusMessage = null;
 
     if (_isRecording && _isPaused) {
@@ -155,7 +185,7 @@ class DriveSensorController extends ChangeNotifier {
     _isRecording = false;
     _isPaused = false;
     _voiceDetected = false;
-    _manualVoiceTicks = 0;
+    _manualVoiceWindows = 0;
     _currentSpeedMph = 0.0;
     _currentGForce = 0.0;
     _accelState = AccelState.idle;
@@ -218,39 +248,135 @@ class DriveSensorController extends ChangeNotifier {
         });
       }
 
-      // Start PCM16 microphone stream
-      final stream = await _recorder.startStream(
-        const RecordConfig(
-          encoder: AudioEncoder.pcm16bits,
-          sampleRate: AcousticDsp.sampleRate,
-          numChannels: 1,
-        ),
-      );
+      // Always prefer the phone's built-in microphone (never a car/headset Bluetooth mic,
+      // which applies aggressive noise cancellation and distorts cabin dB measurements).
+      final builtInMic = await _findBuiltInMic();
 
-      DateTime lastEmit = DateTime.fromMillisecondsSinceEpoch(0);
+      // Start raw PCM16 microphone stream with Bluetooth SCO disabled and no DSP coloring.
+      Stream<Uint8List> stream;
+      try {
+        stream = await _recorder.startStream(
+          _buildRecordConfig(
+            device: builtInMic,
+            audioSource: AndroidAudioSource.unprocessed,
+          ),
+        );
+      } catch (_) {
+        // Fallback for older Android devices that don't support UNPROCESSED audio source
+        stream = await _recorder.startStream(
+          _buildRecordConfig(
+            device: builtInMic,
+            audioSource: AndroidAudioSource.mic,
+          ),
+        );
+      }
+
       _audioSub = stream.listen((chunk) {
         if (!_isRecording || _isPaused) return;
-        final now = DateTime.now();
-        if (now.difference(lastEmit).inMilliseconds < 100) return;
-        lastEmit = now;
 
-        final res = _dsp.analyzePcm16(
+        final results = _dsp.addPcm16Chunk(
           chunk,
+          windowSeconds: _averagingWindowSeconds,
           calibrationOffsetDb: _calibrationDb,
+          forceVoice: _manualVoiceWindows > 0,
         );
-        _currentDb = res.dbA;
-        _hasReading = true;
-        _breakdown = res.breakdown;
-        _voiceDetected = res.isVoiceDetected || _manualVoiceTicks > 0;
-        if (_manualVoiceTicks > 0) _manualVoiceTicks--;
 
-        _recordSample(now);
+        // Provide immediate visual feedback if speech is currently detected
+        final instantVoice = _dsp.instantVoiceDetected || _manualVoiceWindows > 0;
+        if (results.isEmpty) {
+          if (instantVoice != _voiceDetected) {
+            _voiceDetected = instantVoice;
+            notifyListeners();
+          }
+          return;
+        }
+
+        final now = DateTime.now();
+        for (final res in results) {
+          _currentDb = res.dbA;
+          _hasReading = true;
+          _breakdown = res.breakdown;
+          _voiceDetected = res.isVoiceDetected;
+          if (_manualVoiceWindows > 0) _manualVoiceWindows--;
+
+          _recordSample(now);
+        }
       });
 
       return true;
     } catch (e) {
       _statusMessage = 'Live sensors unavailable on this device ($e).';
       return false;
+    }
+  }
+
+  RecordConfig _buildRecordConfig({
+    required InputDevice? device,
+    required AndroidAudioSource audioSource,
+  }) {
+    return RecordConfig(
+      encoder: AudioEncoder.pcm16bits,
+      sampleRate: AcousticDsp.sampleRate,
+      numChannels: 1,
+      device: device,
+      autoGain: false,
+      echoCancel: false,
+      noiseSuppress: false,
+      androidConfig: AndroidRecordConfig(
+        manageBluetooth: false,
+        audioSource: audioSource,
+      ),
+      iosConfig: const IosRecordConfig(
+        // Omit allowBluetooth so iOS always uses the iPhone's built-in microphone
+        categoryOptions: [
+          IosAudioCategoryOption.defaultToSpeaker,
+          IosAudioCategoryOption.mixWithOthers,
+        ],
+      ),
+    );
+  }
+
+  /// Selects the phone's built-in microphone, explicitly excluding Bluetooth/car/headset inputs.
+  Future<InputDevice?> _findBuiltInMic() async {
+    try {
+      final devices = await _recorder.listInputDevices();
+      if (devices.isEmpty) return null;
+
+      bool isExternalOrBluetooth(InputDevice d) {
+        final text = '${d.label} ${d.id}'.toLowerCase();
+        return text.contains('bluetooth') ||
+            text.contains('sco') ||
+            text.contains('ble') ||
+            text.contains('hfp') ||
+            text.contains('hands') ||
+            text.contains('headset') ||
+            text.contains('airpod') ||
+            text.contains('buds') ||
+            text.contains('car') ||
+            text.contains('usb');
+      }
+
+      // First pass: look for an explicit built-in / internal phone mic
+      for (final d in devices) {
+        if (isExternalOrBluetooth(d)) continue;
+        final label = d.label.toLowerCase();
+        if (label.contains('built-in') ||
+            label.contains('builtin') ||
+            label.contains('internal') ||
+            label.contains('phone') ||
+            label.contains('iphone') ||
+            label.contains('mic')) {
+          return d;
+        }
+      }
+
+      // Second pass: any non-Bluetooth / non-external input device
+      for (final d in devices) {
+        if (!isExternalOrBluetooth(d)) return d;
+      }
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 

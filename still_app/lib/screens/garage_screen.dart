@@ -155,6 +155,49 @@ class GarageScreen extends StatelessWidget {
   final ValueChanged<CarProfile> onDriveCar;
   final ValueChanged<CarProfile>? onCarRemoved;
 
+  void _confirmClearCarData(BuildContext context, CarProfile car) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: StillColors.surface,
+          title: Text('ERASE COLLECTED DATA', style: StillTheme.sectionTitle()),
+          content: Text(
+            'Erase all recorded noise data and drive sessions for ${car.fullName}? The vehicle profile will stay in your garage.',
+            style: const TextStyle(
+              fontSize: 13,
+              color: StillColors.inkSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await store.clearCarData(car.id);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Erased collected data for ${car.shortName}.'),
+                    ),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: StillColors.terracotta,
+                foregroundColor: StillColors.surface,
+              ),
+              child: const Text('Erase Data'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _confirmRemoveCar(BuildContext context, CarProfile car) {
     showDialog<void>(
       context: context,
@@ -488,7 +531,7 @@ class GarageScreen extends StatelessWidget {
                   const Divider(height: 1, color: StillColors.hairline),
                   const SizedBox(height: 8),
 
-                  // Quick Actions: Drive, Share & Remove
+                  // Quick Actions: Drive, Share, Erase Data & Remove
                   Row(
                     children: [
                       Expanded(
@@ -516,6 +559,16 @@ class GarageScreen extends StatelessWidget {
                         ),
                       ),
                       Container(width: 1, height: 18, color: StillColors.hairline),
+                      IconButton(
+                        tooltip: 'Erase collected data',
+                        onPressed: (car.sessionCount > 0 ||
+                                car.recordedBuckets.isNotEmpty)
+                            ? () => _confirmClearCarData(context, car)
+                            : null,
+                        icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                        color: StillColors.inkSecondary,
+                        disabledColor: StillColors.hairlineStrong,
+                      ),
                       IconButton(
                         tooltip: 'Remove vehicle',
                         onPressed: () => _confirmRemoveCar(context, car),

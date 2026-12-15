@@ -28,11 +28,13 @@ class _StillAppState extends State<StillApp> {
   void initState() {
     super.initState();
     _store.load().then((_) {
+      _driveController.setAveragingWindowSeconds(_store.averagingWindowSeconds);
       final activeCar = _store.activeDriveCar;
       if (activeCar != null) {
         _driveController.syncCar(
           activeCar,
           calibrationDb: _store.micCalibrationDb,
+          averagingWindowSeconds: _store.averagingWindowSeconds,
         );
       }
     });

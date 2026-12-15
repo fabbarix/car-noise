@@ -17,23 +17,180 @@ class DspFrameResult {
   final double speechConfidence;
 }
 
+class _FrameEnergy {
+  const _FrameEnergy({
+    required this.aWeightedPower,
+    required this.lowEnergy,
+    required this.midEnergy,
+    required this.highEnergy,
+    required this.isVoiceDetected,
+    required this.speechConfidence,
+  });
+
+  final double aWeightedPower;
+  final double lowEnergy;
+  final double midEnergy;
+  final double highEnergy;
+  final bool isVoiceDetected;
+  final double speechConfidence;
+}
+
 /// Pure-Dart on-device acoustic analyzer for 16 kHz mono 16-bit PCM frames.
 /// Computes A-weighted dB(A), 3-band spectral mix (Tire/Road, Engine, Wind),
 /// and speech/voice activity detection (VAD) to exclude people speaking.
+/// Supports true RMS/energy integration across configurable 1s, 3s, or 5s windows.
 class AcousticDsp {
   static const int sampleRate = 16000;
   static const int fftSize = 256;
+  static const int _frameBytes = fftSize * 2;
 
   // Rolling baseline for speech modulation detection
   double _rollingMidEnergy = 1e-6;
   int _voiceHoldFrames = 0;
+  bool _instantVoiceDetected = false;
+
+  // Stream leftover bytes & window energy accumulators
+  Uint8List _leftoverBytes = Uint8List(0);
+  int _totalFrames = 0;
+  int _cleanFrames = 0;
+  int _voiceFrames = 0;
+  double _allAPowerSum = 0.0;
+  double _allLowSum = 0.0;
+  double _allMidSum = 0.0;
+  double _allHighSum = 0.0;
+  double _cleanAPowerSum = 0.0;
+  double _cleanLowSum = 0.0;
+  double _cleanMidSum = 0.0;
+  double _cleanHighSum = 0.0;
+  double _maxSpeechConfidence = 0.0;
+
+  bool get instantVoiceDetected => _instantVoiceDetected;
 
   void reset() {
     _rollingMidEnergy = 1e-6;
     _voiceHoldFrames = 0;
+    _instantVoiceDetected = false;
+    resetWindow();
   }
 
-  /// Processes a raw PCM16 little-endian byte buffer and returns acoustic metrics.
+  void resetWindow() {
+    _leftoverBytes = Uint8List(0);
+    _totalFrames = 0;
+    _cleanFrames = 0;
+    _voiceFrames = 0;
+    _allAPowerSum = 0.0;
+    _allLowSum = 0.0;
+    _allMidSum = 0.0;
+    _allHighSum = 0.0;
+    _cleanAPowerSum = 0.0;
+    _cleanLowSum = 0.0;
+    _cleanMidSum = 0.0;
+    _cleanHighSum = 0.0;
+    _maxSpeechConfidence = 0.0;
+  }
+
+  /// Number of 256-sample frames (~16 ms each) that span [windowSeconds].
+  static int framesForWindow(int windowSeconds) {
+    final clamped = windowSeconds.clamp(1, 10);
+    return math.max(1, (clamped * sampleRate) ~/ fftSize);
+  }
+
+  /// Feeds raw PCM16 little-endian audio bytes into the continuous window integrator.
+  /// Returns 0 or more completed energy-averaged [DspFrameResult]s whenever a full
+  /// [windowSeconds] (1s, 3s, or 5s) window finishes.
+  List<DspFrameResult> addPcm16Chunk(
+    Uint8List chunk, {
+    int windowSeconds = 1,
+    double calibrationOffsetDb = 0.0,
+    bool forceVoice = false,
+  }) {
+    if (chunk.isEmpty) return const [];
+
+    // Combine any leftover bytes from previous chunk with incoming chunk
+    Uint8List buffer;
+    if (_leftoverBytes.isEmpty) {
+      buffer = chunk;
+    } else {
+      buffer = Uint8List(_leftoverBytes.length + chunk.length);
+      buffer.setRange(0, _leftoverBytes.length, _leftoverBytes);
+      buffer.setRange(_leftoverBytes.length, buffer.length, chunk);
+    }
+
+    final targetFrames = framesForWindow(windowSeconds);
+    final results = <DspFrameResult>[];
+
+    int offset = 0;
+    while (offset + _frameBytes <= buffer.length) {
+      final frame = _analyzeSingleFrame(
+        buffer,
+        offset,
+        calibrationOffsetDb: calibrationOffsetDb,
+      );
+      offset += _frameBytes;
+
+      _instantVoiceDetected = frame.isVoiceDetected || forceVoice;
+      _totalFrames++;
+      _allAPowerSum += frame.aWeightedPower;
+      _allLowSum += frame.lowEnergy;
+      _allMidSum += frame.midEnergy;
+      _allHighSum += frame.highEnergy;
+      if (frame.speechConfidence > _maxSpeechConfidence) {
+        _maxSpeechConfidence = frame.speechConfidence;
+      }
+
+      if (frame.isVoiceDetected || forceVoice) {
+        _voiceFrames++;
+      } else {
+        _cleanFrames++;
+        _cleanAPowerSum += frame.aWeightedPower;
+        _cleanLowSum += frame.lowEnergy;
+        _cleanMidSum += frame.midEnergy;
+        _cleanHighSum += frame.highEnergy;
+      }
+
+      if (_totalFrames >= targetFrames) {
+        final mostlyVoice =
+            forceVoice || _cleanFrames == 0 || (_voiceFrames > _totalFrames * 0.5);
+        final denom = mostlyVoice ? _totalFrames : _cleanFrames;
+        final meanAPower = (mostlyVoice ? _allAPowerSum : _cleanAPowerSum) / denom;
+        final meanLow = (mostlyVoice ? _allLowSum : _cleanLowSum) / denom;
+        final meanMid = (mostlyVoice ? _allMidSum : _cleanMidSum) / denom;
+        final meanHigh = (mostlyVoice ? _allHighSum : _cleanHighSum) / denom;
+
+        results.add(
+          _buildResult(
+            aWeightedPower: meanAPower,
+            lowEnergy: meanLow,
+            midEnergy: meanMid,
+            highEnergy: meanHigh,
+            calibrationOffsetDb: calibrationOffsetDb,
+            isVoiceDetected: mostlyVoice,
+            speechConfidence: _maxSpeechConfidence,
+          ),
+        );
+
+        // Reset accumulators for next window while keeping leftover bytes
+        _totalFrames = 0;
+        _cleanFrames = 0;
+        _voiceFrames = 0;
+        _allAPowerSum = 0.0;
+        _allLowSum = 0.0;
+        _allMidSum = 0.0;
+        _allHighSum = 0.0;
+        _cleanAPowerSum = 0.0;
+        _cleanLowSum = 0.0;
+        _cleanMidSum = 0.0;
+        _cleanHighSum = 0.0;
+        _maxSpeechConfidence = 0.0;
+      }
+    }
+
+    _leftoverBytes =
+        offset < buffer.length ? Uint8List.fromList(buffer.sublist(offset)) : Uint8List(0);
+    return results;
+  }
+
+  /// Processes a single raw PCM16 little-endian byte buffer and returns acoustic metrics.
   DspFrameResult analyzePcm16(
     Uint8List bytes, {
     double calibrationOffsetDb = 0.0,
@@ -48,14 +205,34 @@ class AcousticDsp {
       );
     }
 
-    final byteData = ByteData.sublistView(bytes);
+    final byteOffset = (sampleCount - fftSize) * 2;
+    final frame = _analyzeSingleFrame(
+      bytes,
+      byteOffset,
+      calibrationOffsetDb: calibrationOffsetDb,
+    );
+    return _buildResult(
+      aWeightedPower: frame.aWeightedPower,
+      lowEnergy: frame.lowEnergy,
+      midEnergy: frame.midEnergy,
+      highEnergy: frame.highEnergy,
+      calibrationOffsetDb: calibrationOffsetDb,
+      isVoiceDetected: frame.isVoiceDetected,
+      speechConfidence: frame.speechConfidence,
+    );
+  }
+
+  _FrameEnergy _analyzeSingleFrame(
+    Uint8List bytes,
+    int byteOffset, {
+    double calibrationOffsetDb = 0.0,
+  }) {
+    final byteData = ByteData.sublistView(bytes, byteOffset, byteOffset + _frameBytes);
     final re = Float64List(fftSize);
     final im = Float64List(fftSize);
 
-    // Take the most recent 256 samples with a Hann window
-    final start = sampleCount - fftSize;
     for (int i = 0; i < fftSize; i++) {
-      final raw = byteData.getInt16((start + i) * 2, Endian.little);
+      final raw = byteData.getInt16(i * 2, Endian.little);
       final normalized = raw / 32768.0;
       final window = 0.5 * (1.0 - math.cos(2.0 * math.pi * i / (fftSize - 1)));
       re[i] = normalized * window;
@@ -68,9 +245,9 @@ class AcousticDsp {
     final half = fftSize ~/ 2;
 
     double aWeightedPower = 0.0;
-    double lowEnergy = 1e-9;   // 20–250 Hz (Tire/Road rumble)
-    double midEnergy = 1e-9;   // 250–2000 Hz (Engine/Drivetrain)
-    double highEnergy = 1e-9;  // 2000–8000 Hz (Wind/Aero)
+    double lowEnergy = 1e-9; // 20–250 Hz (Tire/Road rumble)
+    double midEnergy = 1e-9; // 250–2000 Hz (Engine/Drivetrain)
+    double highEnergy = 1e-9; // 2000–8000 Hz (Wind/Aero)
 
     double speechBandEnergy = 1e-9; // 300–3400 Hz
     double totalEnergy = 1e-9;
@@ -100,23 +277,9 @@ class AcousticDsp {
       }
     }
 
-    // Convert A-weighted RMS power to approximate dB(A) SPL
-    // Typical smartphone mic: 0 dBFS ≈ 96–100 dB SPL
     final aRms = math.sqrt(math.max(aWeightedPower, 1e-12));
     final dbFs = 20.0 * (math.log(aRms) / math.ln10);
-    final dbA = (dbFs + 98.0 + calibrationOffsetDb).clamp(32.0, 105.0);
-
-    // 3-band perceptual shares (scaled mildly so bass rumble doesn't swamp display)
-    final lowAdj = math.sqrt(lowEnergy) * 0.72;
-    final midAdj = math.sqrt(midEnergy) * 1.05;
-    final highAdj = math.sqrt(highEnergy) * 1.15;
-    final bandSum = lowAdj + midAdj + highAdj;
-
-    final breakdown = FrequencyBreakdown(
-      tireRoadPct: (lowAdj / bandSum) * 100.0,
-      enginePct: (midAdj / bandSum) * 100.0,
-      windPct: (highAdj / bandSum) * 100.0,
-    );
+    final frameDbA = (dbFs + 98.0 + calibrationOffsetDb).clamp(32.0, 105.0);
 
     // Voice Activity Detection (Speech Rejection):
     // Speech concentrates harmonic energy in 300–3400 Hz with low spectral flatness
@@ -132,24 +295,60 @@ class AcousticDsp {
       _rollingMidEnergy = _rollingMidEnergy * 0.94 + speechBandEnergy * 0.06;
     }
 
-    // Combine indicators into a 0..1 speech confidence
     double confidence = 0.0;
-    if (dbA > 50.0 && speechRatio > 0.42) confidence += 0.35;
+    if (frameDbA > 50.0 && speechRatio > 0.42) confidence += 0.35;
     if (spectralFlatness < 0.32) confidence += 0.35;
     if (burstRatio > 2.2) confidence += 0.30;
 
     final detectedNow = confidence >= 0.65;
     if (detectedNow) {
-      _voiceHoldFrames = 6; // Hold gate for ~0.6s to cover inter-syllable gaps
+      _voiceHoldFrames = 36; // Hold gate for ~0.58s (36 * 16ms) across inter-syllable gaps
     } else if (_voiceHoldFrames > 0) {
       _voiceHoldFrames--;
     }
 
+    return _FrameEnergy(
+      aWeightedPower: aWeightedPower,
+      lowEnergy: lowEnergy,
+      midEnergy: midEnergy,
+      highEnergy: highEnergy,
+      isVoiceDetected: _voiceHoldFrames > 0,
+      speechConfidence: confidence.clamp(0.0, 1.0),
+    );
+  }
+
+  DspFrameResult _buildResult({
+    required double aWeightedPower,
+    required double lowEnergy,
+    required double midEnergy,
+    required double highEnergy,
+    required double calibrationOffsetDb,
+    required bool isVoiceDetected,
+    required double speechConfidence,
+  }) {
+    // Convert A-weighted RMS power to approximate dB(A) SPL
+    // Typical smartphone mic: 0 dBFS ≈ 96–100 dB SPL
+    final aRms = math.sqrt(math.max(aWeightedPower, 1e-12));
+    final dbFs = 20.0 * (math.log(aRms) / math.ln10);
+    final dbA = (dbFs + 98.0 + calibrationOffsetDb).clamp(32.0, 105.0);
+
+    // 3-band perceptual shares (scaled mildly so bass rumble doesn't swamp display)
+    final lowAdj = math.sqrt(math.max(lowEnergy, 1e-12)) * 0.72;
+    final midAdj = math.sqrt(math.max(midEnergy, 1e-12)) * 1.05;
+    final highAdj = math.sqrt(math.max(highEnergy, 1e-12)) * 1.15;
+    final bandSum = lowAdj + midAdj + highAdj;
+
+    final breakdown = FrequencyBreakdown(
+      tireRoadPct: (lowAdj / bandSum) * 100.0,
+      enginePct: (midAdj / bandSum) * 100.0,
+      windPct: (highAdj / bandSum) * 100.0,
+    );
+
     return DspFrameResult(
       dbA: dbA,
       breakdown: breakdown,
-      isVoiceDetected: _voiceHoldFrames > 0,
-      speechConfidence: confidence.clamp(0.0, 1.0),
+      isVoiceDetected: isVoiceDetected,
+      speechConfidence: speechConfidence.clamp(0.0, 1.0),
     );
   }
 

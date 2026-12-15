@@ -36,6 +36,33 @@ void main() {
       // 1 kHz sits in the Mid (250–2000 Hz) band
       expect(res.breakdown.enginePct, greaterThan(res.breakdown.tireRoadPct));
     });
+
+    test('integrates PCM16 chunks over configurable 1s and 3s windows', () {
+      final dsp = AcousticDsp();
+      // Build 1 second of 16 kHz mono 16-bit PCM (16000 samples = 32000 bytes)
+      final oneSecBytes = Uint8List(AcousticDsp.sampleRate * 2);
+      final bd = ByteData.sublistView(oneSecBytes);
+      for (int i = 0; i < AcousticDsp.sampleRate; i++) {
+        final sample = (math.sin(2 * math.pi * 120 * i / AcousticDsp.sampleRate) * 4000).round();
+        bd.setInt16(i * 2, sample, Endian.little);
+      }
+
+      // 1-second window should emit 1 averaged result
+      final res1s = dsp.addPcm16Chunk(oneSecBytes, windowSeconds: 1);
+      expect(res1s.length, 1);
+      expect(res1s.first.breakdown.tireRoadPct, greaterThan(res1s.first.breakdown.windPct));
+
+      // 3-second window should emit nothing after 2s, then 1 result after 3s
+      dsp.reset();
+      expect(dsp.addPcm16Chunk(oneSecBytes, windowSeconds: 3), isEmpty);
+      expect(dsp.addPcm16Chunk(oneSecBytes, windowSeconds: 3), isEmpty);
+      final res3s = dsp.addPcm16Chunk(oneSecBytes, windowSeconds: 3);
+      expect(res3s.length, 1);
+      final sum = res3s.first.breakdown.tireRoadPct +
+          res3s.first.breakdown.enginePct +
+          res3s.first.breakdown.windPct;
+      expect(sum, closeTo(100.0, 0.5));
+    });
   });
 
   group('StillStore & CarProfile', () {
@@ -125,6 +152,27 @@ void main() {
       expect(updated.sessionCount, beforeSessions + 1);
       expect(store.sessions.first.avgDb, closeTo(62.0, 0.01));
       expect(store.sessions.first.voiceExcludedCount, 1);
+
+      // Erasing collected data keeps the car but wipes its sessions & buckets
+      await store.clearCarData(car.id);
+      final cleared = store.cars.firstWhere((c) => c.id == car.id);
+      expect(cleared.sessionCount, 0);
+      expect(cleared.recordedRoads, isEmpty);
+      expect(cleared.recordedBuckets, isEmpty);
+      expect(store.sessions, isEmpty);
+    });
+
+    test('persists averaging window selection (1s, 3s, 5s)', () async {
+      final store = StillStore();
+      await store.load();
+      expect(store.averagingWindowSeconds, 1);
+      store.setAveragingWindowSeconds(3);
+      expect(store.averagingWindowSeconds, 3);
+      store.setAveragingWindowSeconds(5);
+      expect(store.averagingWindowSeconds, 5);
+      // Invalid values are ignored
+      store.setAveragingWindowSeconds(99);
+      expect(store.averagingWindowSeconds, 5);
     });
   });
 
