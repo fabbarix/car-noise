@@ -44,6 +44,8 @@ class VoiceSubtractorService {
         options: OrtSessionOptions(
           intraOpNumThreads: 1,
           interOpNumThreads: 1,
+          // Prevent Arm SME / KleidiAI SIGILL crashes on modern ARM64 (Pixel Tensor) in ORT 1.28
+          sessionConfigs: const {'mlas.disable_kleidiai': '1'},
         ),
       );
       if (_session!.inputNames.length >= 2) {
