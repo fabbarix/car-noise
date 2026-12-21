@@ -117,6 +117,56 @@ void main() {
       expect(subRes.first.dbA, lessThan(rawRes.first.dbA - 10.0));
       expect(subRes.first.breakdown.tireRoadPct, greaterThan(rawRes.first.breakdown.tireRoadPct));
     });
+
+    test('computes psychoacoustic tonality, sharpness, impulsiveness, and speed conditioning', () {
+      final dsp = AcousticDsp();
+      // 1) Pure 1 kHz tone should have high tonality and low impulsiveness
+      final steadyTone = Uint8List(AcousticDsp.sampleRate * 2);
+      final bdSteady = ByteData.sublistView(steadyTone);
+      for (int i = 0; i < AcousticDsp.sampleRate; i++) {
+        final s = (math.sin(2 * math.pi * 1000 * i / AcousticDsp.sampleRate) * 4000).round();
+        bdSteady.setInt16(i * 2, s, Endian.little);
+      }
+      final steadyRes = dsp.addPcm16Chunk(
+        steadyTone,
+        windowSeconds: 1,
+        voiceOverride: false,
+        speedMph: 0.0,
+      );
+      expect(steadyRes.length, 1);
+      expect(steadyRes.first.psycho.tonality, greaterThan(0.5));
+      expect(steadyRes.first.psycho.impulsiveness, lessThan(2.0));
+
+      // 2) Add a short 20 ms loud impact spike -> impulsiveness jumps sharply
+      final bumpy = Uint8List.fromList(steadyTone);
+      final bdBumpy = ByteData.sublistView(bumpy);
+      for (int i = 4000; i < 4320; i++) {
+        final s = (math.sin(2 * math.pi * 300 * i / AcousticDsp.sampleRate) * 28000).round();
+        bdBumpy.setInt16(i * 2, s, Endian.little);
+      }
+      dsp.reset();
+      final bumpyRes = dsp.addPcm16Chunk(
+        bumpy,
+        windowSeconds: 1,
+        voiceOverride: false,
+        speedMph: 45.0,
+      );
+      expect(bumpyRes.first.psycho.impulsiveness, greaterThan(steadyRes.first.psycho.impulsiveness + 3.0));
+
+      // 3) High-frequency 4 kHz signal has higher sharpness than 200 Hz signal
+      final lowBytes = Uint8List(512);
+      final highBytes = Uint8List(512);
+      final bdLow = ByteData.sublistView(lowBytes);
+      final bdHigh = ByteData.sublistView(highBytes);
+      for (int i = 0; i < 256; i++) {
+        bdLow.setInt16(i * 2, (math.sin(2 * math.pi * 200 * i / 16000) * 5000).round(), Endian.little);
+        bdHigh.setInt16(i * 2, (math.sin(2 * math.pi * 4000 * i / 16000) * 5000).round(), Endian.little);
+      }
+      expect(
+        dsp.analyzePcm16(highBytes).psycho.sharpness,
+        greaterThan(dsp.analyzePcm16(lowBytes).psycho.sharpness),
+      );
+    });
   });
 
   group('StillStore & CarProfile', () {

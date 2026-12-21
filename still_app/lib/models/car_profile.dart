@@ -100,6 +100,36 @@ class FrequencyBreakdown {
   }
 }
 
+class PsychoacousticMetrics {
+  const PsychoacousticMetrics({
+    required this.tonality,
+    required this.sharpness,
+    required this.impulsiveness,
+  });
+
+  static const PsychoacousticMetrics zero = PsychoacousticMetrics(
+    tonality: 0.0,
+    sharpness: 0.0,
+    impulsiveness: 0.0,
+  );
+
+  /// 0.0..1.0 narrowband tonal-to-total ratio (catches EV whine / engine drone)
+  final double tonality;
+
+  /// Zwicker-inspired sharpness (~0.5 warm/mellow, ~1.0 neutral, >1.6 hissy/harsh)
+  final double sharpness;
+
+  /// Peak-to-mean sub-frame energy crest in dB (0..12 dB; higher = bumpier/harsher)
+  final double impulsiveness;
+
+  String get characterLabel {
+    if (tonality >= 0.35) return 'Tonal whine / drone';
+    if (sharpness >= 1.65) return 'Sharp / hissy';
+    if (impulsiveness >= 5.5) return 'Impulsive / bumpy';
+    return 'Smooth & balanced';
+  }
+}
+
 class AcousticSample {
   const AcousticSample({
     required this.timestamp,
@@ -112,6 +142,7 @@ class AcousticSample {
     required this.voiceExcluded,
     required this.isWet,
     required this.acOn,
+    this.psycho = PsychoacousticMetrics.zero,
   });
 
   final DateTime timestamp;
@@ -124,6 +155,7 @@ class AcousticSample {
   final bool voiceExcluded;
   final bool isWet;
   final bool acOn;
+  final PsychoacousticMetrics psycho;
 }
 
 class RecordedBucket {
@@ -133,6 +165,9 @@ class RecordedBucket {
     required this.sumTire,
     required this.sumEngine,
     required this.sumWind,
+    this.sumTonality = 0.0,
+    this.sumSharpness = 0.0,
+    this.sumImpulsiveness = 0.0,
   });
 
   final double sumDb;
@@ -140,11 +175,17 @@ class RecordedBucket {
   final double sumTire;
   final double sumEngine;
   final double sumWind;
+  final double sumTonality;
+  final double sumSharpness;
+  final double sumImpulsiveness;
 
   double get avgDb => count > 0 ? sumDb / count : 60.0;
   double get avgTire => count > 0 ? sumTire / count : 0.45;
   double get avgEngine => count > 0 ? sumEngine / count : 0.30;
   double get avgWind => count > 0 ? sumWind / count : 0.25;
+  double get avgTonality => count > 0 ? sumTonality / count : 0.0;
+  double get avgSharpness => count > 0 ? sumSharpness / count : 0.0;
+  double get avgImpulsiveness => count > 0 ? sumImpulsiveness / count : 0.0;
 
   RecordedBucket add(AcousticSample s) => RecordedBucket(
         sumDb: sumDb + s.dbA,
@@ -152,6 +193,9 @@ class RecordedBucket {
         sumTire: sumTire + s.breakdown.tireRoadPct,
         sumEngine: sumEngine + s.breakdown.enginePct,
         sumWind: sumWind + s.breakdown.windPct,
+        sumTonality: sumTonality + s.psycho.tonality,
+        sumSharpness: sumSharpness + s.psycho.sharpness,
+        sumImpulsiveness: sumImpulsiveness + s.psycho.impulsiveness,
       );
 
   RecordedBucket merge(RecordedBucket other) => RecordedBucket(
@@ -160,6 +204,9 @@ class RecordedBucket {
         sumTire: sumTire + other.sumTire,
         sumEngine: sumEngine + other.sumEngine,
         sumWind: sumWind + other.sumWind,
+        sumTonality: sumTonality + other.sumTonality,
+        sumSharpness: sumSharpness + other.sumSharpness,
+        sumImpulsiveness: sumImpulsiveness + other.sumImpulsiveness,
       );
 
   RecordedBucket? subtract(RecordedBucket other) {
@@ -171,6 +218,9 @@ class RecordedBucket {
       sumTire: math.max(0.0, sumTire - other.sumTire),
       sumEngine: math.max(0.0, sumEngine - other.sumEngine),
       sumWind: math.max(0.0, sumWind - other.sumWind),
+      sumTonality: math.max(0.0, sumTonality - other.sumTonality),
+      sumSharpness: math.max(0.0, sumSharpness - other.sumSharpness),
+      sumImpulsiveness: math.max(0.0, sumImpulsiveness - other.sumImpulsiveness),
     );
   }
 
@@ -180,6 +230,9 @@ class RecordedBucket {
         'sumTire': sumTire,
         'sumEngine': sumEngine,
         'sumWind': sumWind,
+        'sumTonality': sumTonality,
+        'sumSharpness': sumSharpness,
+        'sumImpulsiveness': sumImpulsiveness,
       };
 
   factory RecordedBucket.fromJson(Map<String, dynamic> json) => RecordedBucket(
@@ -188,6 +241,9 @@ class RecordedBucket {
         sumTire: (json['sumTire'] as num).toDouble(),
         sumEngine: (json['sumEngine'] as num).toDouble(),
         sumWind: (json['sumWind'] as num).toDouble(),
+        sumTonality: (json['sumTonality'] as num?)?.toDouble() ?? 0.0,
+        sumSharpness: (json['sumSharpness'] as num?)?.toDouble() ?? 0.0,
+        sumImpulsiveness: (json['sumImpulsiveness'] as num?)?.toDouble() ?? 0.0,
       );
 }
 
@@ -362,6 +418,37 @@ class CarProfile {
       tireRoadPct: (sumTire / total) * 100.0,
       enginePct: (sumEngine / total) * 100.0,
       windPct: (sumWind / total) * 100.0,
+    );
+  }
+
+  /// Returns recorded psychoacoustic comfort metrics for the given road/speed/accel,
+  /// or null if unrecorded.
+  PsychoacousticMetrics? psychoAt({
+    RoadType? road,
+    required double speedMph,
+    AccelState accel = AccelState.cruise,
+  }) {
+    double sumTon = 0.0;
+    double sumSharp = 0.0;
+    double sumImp = 0.0;
+    int totalCount = 0;
+
+    final roadsToCheck = road != null ? [road] : RoadType.values;
+    for (final r in roadsToCheck) {
+      final b = recordedBuckets[bucketKey(r, speedMph, accel)];
+      if (b != null && b.count >= 1) {
+        sumTon += b.sumTonality;
+        sumSharp += b.sumSharpness;
+        sumImp += b.sumImpulsiveness;
+        totalCount += b.count;
+      }
+    }
+    if (totalCount == 0) return null;
+
+    return PsychoacousticMetrics(
+      tonality: sumTon / totalCount,
+      sharpness: sumSharp / totalCount,
+      impulsiveness: sumImp / totalCount,
     );
   }
 

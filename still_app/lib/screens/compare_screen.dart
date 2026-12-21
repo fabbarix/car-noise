@@ -605,6 +605,11 @@ class _CompareScreenState extends State<CompareScreen> {
             speedMph: _inspectSpeedMph,
             accel: _curveAccel,
           );
+          final psycho = car.psychoAt(
+            road: _selectedRoad,
+            speedMph: _inspectSpeedMph,
+            accel: _curveAccel,
+          );
           final db = car.dbAt(
             road: _selectedRoad,
             speedMph: _inspectSpeedMph,
@@ -704,6 +709,43 @@ class _CompareScreenState extends State<CompareScreen> {
                         pct: b.windPct,
                         color: StillColors.sage,
                       ),
+                      if (psycho != null) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: StillColors.well,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Tonality ${(psycho.tonality * 100).round()}%',
+                                style: StillTheme.monoStyle.copyWith(
+                                  fontSize: 10.5,
+                                  color: StillColors.inkSecondary,
+                                ),
+                              ),
+                              Text(
+                                'Sharp ${psycho.sharpness.toStringAsFixed(2)}',
+                                style: StillTheme.monoStyle.copyWith(
+                                  fontSize: 10.5,
+                                  color: StillColors.inkSecondary,
+                                ),
+                              ),
+                              Text(
+                                'Harsh ${psycho.impulsiveness.toStringAsFixed(1)} dB',
+                                style: StillTheme.monoStyle.copyWith(
+                                  fontSize: 10.5,
+                                  color: StillColors.inkSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ] else
                       const Text(
                         'Record a drive at this speed and road surface to view frequency breakdown.',

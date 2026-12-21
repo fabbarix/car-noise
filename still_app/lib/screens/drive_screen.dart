@@ -839,21 +839,66 @@ class _DriveScreenState extends State<DriveScreen> {
               ),
               const SizedBox(height: 10),
               _MiniBandBar(
-                label: 'Tire / Road (20–250 Hz)',
+                label: 'Tire / Road (Broadband)',
                 pct: b.tireRoadPct,
                 color: StillColors.cobalt,
               ),
               const SizedBox(height: 6),
               _MiniBandBar(
-                label: 'Engine / Drive (250–2k Hz)',
+                label: 'Engine / Drive (Tonal + Load)',
                 pct: b.enginePct,
                 color: StillColors.terracotta,
               ),
               const SizedBox(height: 6),
               _MiniBandBar(
-                label: 'Wind / Aero (2–8 kHz)',
+                label: 'Wind / Aero (High Broadband)',
                 pct: b.windPct,
                 color: StillColors.sage,
+              ),
+              const SizedBox(height: 12),
+              const Divider(height: 1, color: StillColors.hairline),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('SOUND QUALITY', style: StillTheme.eyebrow()),
+                  Text(
+                    ctrl.hasReading ? ctrl.psycho.characterLabel : 'Standby',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: StillColors.inkSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _TelemetryCell(
+                    label: 'TONALITY',
+                    value: ctrl.hasReading
+                        ? '${(ctrl.psycho.tonality * 100).round()}%'
+                        : '--',
+                    sub: 'Whine/drone',
+                  ),
+                  Container(width: 1, height: 30, color: StillColors.hairline),
+                  _TelemetryCell(
+                    label: 'SHARPNESS',
+                    value: ctrl.hasReading
+                        ? ctrl.psycho.sharpness.toStringAsFixed(2)
+                        : '--',
+                    sub: 'Hiss/edge',
+                  ),
+                  Container(width: 1, height: 30, color: StillColors.hairline),
+                  _TelemetryCell(
+                    label: 'HARSHNESS',
+                    value: ctrl.hasReading
+                        ? '${ctrl.psycho.impulsiveness.toStringAsFixed(1)} dB'
+                        : '--',
+                    sub: 'Bump crest',
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               SingleChildScrollView(

@@ -10,6 +10,7 @@ class DspFrameResult {
     required this.isVoiceDetected,
     required this.speechConfidence,
     this.voiceSubtracted = false,
+    this.psycho = PsychoacousticMetrics.zero,
   });
 
   final double dbA;
@@ -17,22 +18,27 @@ class DspFrameResult {
   final bool isVoiceDetected;
   final double speechConfidence;
   final bool voiceSubtracted;
+  final PsychoacousticMetrics psycho;
 }
 
 class _FrameEnergy {
   const _FrameEnergy({
     required this.aWeightedPower,
-    required this.lowEnergy,
-    required this.midEnergy,
-    required this.highEnergy,
+    required this.tireEnergy,
+    required this.engineEnergy,
+    required this.windEnergy,
+    required this.tonality,
+    required this.sharpness,
     required this.isVoiceDetected,
     required this.speechConfidence,
   });
 
   final double aWeightedPower;
-  final double lowEnergy;
-  final double midEnergy;
-  final double highEnergy;
+  final double tireEnergy;
+  final double engineEnergy;
+  final double windEnergy;
+  final double tonality;
+  final double sharpness;
   final bool isVoiceDetected;
   final double speechConfidence;
 }
@@ -58,13 +64,20 @@ class AcousticDsp {
   int _voiceFrames = 0;
   int _subtractedFrames = 0;
   double _allAPowerSum = 0.0;
-  double _allLowSum = 0.0;
-  double _allMidSum = 0.0;
-  double _allHighSum = 0.0;
+  double _allMaxAPower = 0.0;
+  double _allTireSum = 0.0;
+  double _allEngineSum = 0.0;
+  double _allWindSum = 0.0;
+  double _allTonalitySum = 0.0;
+  double _allSharpnessSum = 0.0;
+
   double _cleanAPowerSum = 0.0;
-  double _cleanLowSum = 0.0;
-  double _cleanMidSum = 0.0;
-  double _cleanHighSum = 0.0;
+  double _cleanMaxAPower = 0.0;
+  double _cleanTireSum = 0.0;
+  double _cleanEngineSum = 0.0;
+  double _cleanWindSum = 0.0;
+  double _cleanTonalitySum = 0.0;
+  double _cleanSharpnessSum = 0.0;
   double _maxSpeechConfidence = 0.0;
 
   bool get instantVoiceDetected => _instantVoiceDetected;
@@ -83,13 +96,19 @@ class AcousticDsp {
     _voiceFrames = 0;
     _subtractedFrames = 0;
     _allAPowerSum = 0.0;
-    _allLowSum = 0.0;
-    _allMidSum = 0.0;
-    _allHighSum = 0.0;
+    _allMaxAPower = 0.0;
+    _allTireSum = 0.0;
+    _allEngineSum = 0.0;
+    _allWindSum = 0.0;
+    _allTonalitySum = 0.0;
+    _allSharpnessSum = 0.0;
     _cleanAPowerSum = 0.0;
-    _cleanLowSum = 0.0;
-    _cleanMidSum = 0.0;
-    _cleanHighSum = 0.0;
+    _cleanMaxAPower = 0.0;
+    _cleanTireSum = 0.0;
+    _cleanEngineSum = 0.0;
+    _cleanWindSum = 0.0;
+    _cleanTonalitySum = 0.0;
+    _cleanSharpnessSum = 0.0;
     _maxSpeechConfidence = 0.0;
   }
 
@@ -116,6 +135,8 @@ class AcousticDsp {
     bool? voiceOverride,
     double? speechConfidenceOverride,
     Float32List? speechMask257,
+    double? speedMph,
+    double gForce = 0.0,
   }) {
     if (chunk.isEmpty) return const [];
 
@@ -150,9 +171,14 @@ class AcousticDsp {
       _instantVoiceDetected = frameVoice;
       _totalFrames++;
       _allAPowerSum += frame.aWeightedPower;
-      _allLowSum += frame.lowEnergy;
-      _allMidSum += frame.midEnergy;
-      _allHighSum += frame.highEnergy;
+      if (frame.aWeightedPower > _allMaxAPower) {
+        _allMaxAPower = frame.aWeightedPower;
+      }
+      _allTireSum += frame.tireEnergy;
+      _allEngineSum += frame.engineEnergy;
+      _allWindSum += frame.windEnergy;
+      _allTonalitySum += frame.tonality;
+      _allSharpnessSum += frame.sharpness;
       if (frameConfidence > _maxSpeechConfidence) {
         _maxSpeechConfidence = frameConfidence;
       }
@@ -162,17 +188,27 @@ class AcousticDsp {
         _subtractedFrames++;
         _cleanFrames++;
         _cleanAPowerSum += frame.aWeightedPower;
-        _cleanLowSum += frame.lowEnergy;
-        _cleanMidSum += frame.midEnergy;
-        _cleanHighSum += frame.highEnergy;
+        if (frame.aWeightedPower > _cleanMaxAPower) {
+          _cleanMaxAPower = frame.aWeightedPower;
+        }
+        _cleanTireSum += frame.tireEnergy;
+        _cleanEngineSum += frame.engineEnergy;
+        _cleanWindSum += frame.windEnergy;
+        _cleanTonalitySum += frame.tonality;
+        _cleanSharpnessSum += frame.sharpness;
       } else if (frameVoice) {
         _voiceFrames++;
       } else {
         _cleanFrames++;
         _cleanAPowerSum += frame.aWeightedPower;
-        _cleanLowSum += frame.lowEnergy;
-        _cleanMidSum += frame.midEnergy;
-        _cleanHighSum += frame.highEnergy;
+        if (frame.aWeightedPower > _cleanMaxAPower) {
+          _cleanMaxAPower = frame.aWeightedPower;
+        }
+        _cleanTireSum += frame.tireEnergy;
+        _cleanEngineSum += frame.engineEnergy;
+        _cleanWindSum += frame.windEnergy;
+        _cleanTonalitySum += frame.tonality;
+        _cleanSharpnessSum += frame.sharpness;
       }
 
       if (_totalFrames >= targetFrames) {
@@ -180,21 +216,34 @@ class AcousticDsp {
             forceVoice || _cleanFrames == 0 || (_voiceFrames > _totalFrames * 0.5);
         final denom = mostlyVoice ? _totalFrames : _cleanFrames;
         final meanAPower = (mostlyVoice ? _allAPowerSum : _cleanAPowerSum) / denom;
-        final meanLow = (mostlyVoice ? _allLowSum : _cleanLowSum) / denom;
-        final meanMid = (mostlyVoice ? _allMidSum : _cleanMidSum) / denom;
-        final meanHigh = (mostlyVoice ? _allHighSum : _cleanHighSum) / denom;
+        final peakAPower = mostlyVoice ? _allMaxAPower : _cleanMaxAPower;
+        final meanTire = (mostlyVoice ? _allTireSum : _cleanTireSum) / denom;
+        final meanEngine = (mostlyVoice ? _allEngineSum : _cleanEngineSum) / denom;
+        final meanWind = (mostlyVoice ? _allWindSum : _cleanWindSum) / denom;
+        final meanTonality = (mostlyVoice ? _allTonalitySum : _cleanTonalitySum) / denom;
+        final meanSharpness =
+            (mostlyVoice ? _allSharpnessSum : _cleanSharpnessSum) / denom;
+        final impulsivenessDb = meanAPower > 1e-12
+            ? (10.0 * math.log(math.max(peakAPower, meanAPower) / meanAPower) / math.ln10)
+                .clamp(0.0, 15.0)
+            : 0.0;
         final hadSubtraction = _subtractedFrames > 0;
 
         results.add(
           _buildResult(
             aWeightedPower: meanAPower,
-            lowEnergy: meanLow,
-            midEnergy: meanMid,
-            highEnergy: meanHigh,
+            tireEnergy: meanTire,
+            engineEnergy: meanEngine,
+            windEnergy: meanWind,
+            tonality: meanTonality,
+            sharpness: meanSharpness,
+            impulsiveness: impulsivenessDb,
             calibrationOffsetDb: calibrationOffsetDb,
             isVoiceDetected: mostlyVoice,
             speechConfidence: _maxSpeechConfidence,
             voiceSubtracted: hadSubtraction,
+            speedMph: speedMph,
+            gForce: gForce,
           ),
         );
 
@@ -204,13 +253,19 @@ class AcousticDsp {
         _voiceFrames = 0;
         _subtractedFrames = 0;
         _allAPowerSum = 0.0;
-        _allLowSum = 0.0;
-        _allMidSum = 0.0;
-        _allHighSum = 0.0;
+        _allMaxAPower = 0.0;
+        _allTireSum = 0.0;
+        _allEngineSum = 0.0;
+        _allWindSum = 0.0;
+        _allTonalitySum = 0.0;
+        _allSharpnessSum = 0.0;
         _cleanAPowerSum = 0.0;
-        _cleanLowSum = 0.0;
-        _cleanMidSum = 0.0;
-        _cleanHighSum = 0.0;
+        _cleanMaxAPower = 0.0;
+        _cleanTireSum = 0.0;
+        _cleanEngineSum = 0.0;
+        _cleanWindSum = 0.0;
+        _cleanTonalitySum = 0.0;
+        _cleanSharpnessSum = 0.0;
         _maxSpeechConfidence = 0.0;
       }
     }
@@ -243,9 +298,12 @@ class AcousticDsp {
     );
     return _buildResult(
       aWeightedPower: frame.aWeightedPower,
-      lowEnergy: frame.lowEnergy,
-      midEnergy: frame.midEnergy,
-      highEnergy: frame.highEnergy,
+      tireEnergy: frame.tireEnergy,
+      engineEnergy: frame.engineEnergy,
+      windEnergy: frame.windEnergy,
+      tonality: frame.tonality,
+      sharpness: frame.sharpness,
+      impulsiveness: 0.0,
       calibrationOffsetDb: calibrationOffsetDb,
       isVoiceDetected: frame.isVoiceDetected,
       speechConfidence: frame.speechConfidence,
@@ -278,18 +336,9 @@ class AcousticDsp {
     // for the one-sided spectrum (positive + negative frequencies) per Parseval's theorem.
     const double oneSidedHannNorm = 2.0 / (fftSize * fftSize * 0.375);
 
-    double aWeightedPower = 0.0;
-    double lowEnergy = 1e-9; // 20–250 Hz (Tire/Road rumble)
-    double midEnergy = 1e-9; // 250–2000 Hz (Engine/Drivetrain)
-    double highEnergy = 1e-9; // 2000–8000 Hz (Wind/Aero)
-
-    double speechBandEnergy = 1e-9; // 300–3400 Hz
-    double totalEnergy = 1e-9;
-    double logSpeechMagSum = 0.0;
-    int speechBins = 0;
-
+    // Pass 1: compute per-bin power (applying neural speech mask if present)
+    final magSqBins = Float64List(half);
     for (int k = 1; k < half; k++) {
-      final freq = k * binHz;
       double magSq = (re[k] * re[k] + im[k] * im[k]) * oneSidedHannNorm;
       if (speechMask257 != null) {
         final maskIdx = k * 2;
@@ -298,18 +347,84 @@ class AcousticDsp {
           magSq *= cabinGain * cabinGain;
         }
       }
+      magSqBins[k] = magSq;
+    }
+
+    // Pass 2: separate narrowband tonal peaks (engine orders / EV whine) from
+    // broadband noise floor (tire/road & aero wind) via a 5-bin local median filter,
+    // and compute Zwicker-inspired sharpness & DIN-inspired tonality.
+    double aWeightedPower = 0.0;
+    double tireEnergy = 1e-9; // Broadband low-to-mid road & tire cavity (60–1200 Hz)
+    double engineEnergy = 1e-9; // Tonal harmonics (60–2500 Hz) + mid powertrain
+    double windEnergy = 1e-9; // Broadband aero turbulence (1200–8000 Hz)
+
+    double tonalSum = 0.0;
+    double tonalBandTotal = 1e-12;
+    double sharpnessNum = 0.0;
+    double sharpnessDen = 1e-12;
+
+    double speechBandEnergy = 1e-9; // 300–3400 Hz
+    double totalEnergy = 1e-9;
+    double logSpeechMagSum = 0.0;
+    int speechBins = 0;
+
+    final scratch7 = Float64List(7);
+
+    for (int k = 1; k < half; k++) {
+      final freq = k * binHz;
+      final magSq = magSqBins[k];
       totalEnergy += magSq;
 
       final aWeightLinear = _aWeightGainLinear(freq);
-      aWeightedPower += magSq * aWeightLinear * aWeightLinear;
+      final aBinPower = magSq * aWeightLinear * aWeightLinear;
+      aWeightedPower += aBinPower;
 
-      if (freq < 250) {
-        lowEnergy += magSq;
-      } else if (freq < 2000) {
-        midEnergy += magSq;
-      } else {
-        highEnergy += magSq;
+      // 7-bin local median spectral floor (wide enough to clear the 3-bin Hann main lobe)
+      int count = 0;
+      for (int d = -3; d <= 3; d++) {
+        final idx = (k + d).clamp(1, half - 1);
+        scratch7[count++] = magSqBins[idx];
       }
+      // Insertion sort 7 elements (fast, zero allocation)
+      for (int i = 1; i < 7; i++) {
+        final key = scratch7[i];
+        int j = i - 1;
+        while (j >= 0 && scratch7[j] > key) {
+          scratch7[j + 1] = scratch7[j];
+          j--;
+        }
+        scratch7[j + 1] = key;
+      }
+      final medianFloor = scratch7[3];
+      final broadband = math.min(magSq, medianFloor * 1.4);
+      final tonal = math.max(0.0, magSq - broadband);
+
+      // Physical source attribution
+      if (freq < 400) {
+        tireEnergy += broadband;
+        engineEnergy += tonal;
+      } else if (freq < 1200) {
+        tireEnergy += broadband * 0.65;
+        engineEnergy += tonal + broadband * 0.35;
+      } else if (freq < 2500) {
+        engineEnergy += tonal;
+        windEnergy += broadband;
+      } else {
+        windEnergy += magSq;
+      }
+
+      // Tonality ratio across 120–4000 Hz (catches EV inverter whine & engine drone)
+      if (freq >= 120 && freq <= 4000) {
+        tonalSum += tonal;
+        tonalBandTotal += magSq;
+      }
+
+      // Zwicker / von Bismarck Bark-weighted sharpness proxy
+      final z = _hzToBark(freq);
+      final gZ = z <= 16.0 ? 1.0 : 0.066 * math.exp(0.171 * z);
+      final loudnessProxy = math.sqrt(aBinPower);
+      sharpnessNum += loudnessProxy * gZ * z;
+      sharpnessDen += loudnessProxy;
 
       if (freq >= 300 && freq <= 3400) {
         speechBandEnergy += magSq;
@@ -318,20 +433,20 @@ class AcousticDsp {
       }
     }
 
+    final tonality = (tonalSum / tonalBandTotal).clamp(0.0, 1.0);
+    final sharpness = (0.11 * (sharpnessNum / sharpnessDen)).clamp(0.0, 4.0);
+
     final aRms = math.sqrt(math.max(aWeightedPower, 1e-12));
     final dbFs = 20.0 * (math.log(aRms) / math.ln10);
     final frameDbA = (dbFs + 98.0 + calibrationOffsetDb).clamp(32.0, 105.0);
 
-    // Voice Activity Detection (Speech Rejection):
-    // Speech concentrates harmonic energy in 300–3400 Hz with low spectral flatness
-    // (peaky formants) and sharp short-term bursts above rolling cabin noise.
+    // Legacy heuristic VAD (only used if neural Silero VAD override is not provided)
     final speechRatio = speechBandEnergy / totalEnergy;
     final geomMean = speechBins > 0 ? math.exp(logSpeechMagSum / speechBins) : 1e-12;
     final arithMean = speechBins > 0 ? speechBandEnergy / speechBins : 1e-12;
     final spectralFlatness = (geomMean / math.max(arithMean, 1e-12)).clamp(0.0, 1.0);
 
     final burstRatio = speechBandEnergy / math.max(_rollingMidEnergy, 1e-9);
-    // Slowly adapt cabin floor when not bursting
     if (burstRatio < 2.4) {
       _rollingMidEnergy = _rollingMidEnergy * 0.94 + speechBandEnergy * 0.06;
     }
@@ -343,16 +458,18 @@ class AcousticDsp {
 
     final detectedNow = confidence >= 0.65;
     if (detectedNow) {
-      _voiceHoldFrames = 36; // Hold gate for ~0.58s (36 * 16ms) across inter-syllable gaps
+      _voiceHoldFrames = 36;
     } else if (_voiceHoldFrames > 0) {
       _voiceHoldFrames--;
     }
 
     return _FrameEnergy(
       aWeightedPower: aWeightedPower,
-      lowEnergy: lowEnergy,
-      midEnergy: midEnergy,
-      highEnergy: highEnergy,
+      tireEnergy: tireEnergy,
+      engineEnergy: engineEnergy,
+      windEnergy: windEnergy,
+      tonality: tonality,
+      sharpness: sharpness,
       isVoiceDetected: _voiceHoldFrames > 0,
       speechConfidence: confidence.clamp(0.0, 1.0),
     );
@@ -360,13 +477,18 @@ class AcousticDsp {
 
   DspFrameResult _buildResult({
     required double aWeightedPower,
-    required double lowEnergy,
-    required double midEnergy,
-    required double highEnergy,
+    required double tireEnergy,
+    required double engineEnergy,
+    required double windEnergy,
+    required double tonality,
+    required double sharpness,
+    required double impulsiveness,
     required double calibrationOffsetDb,
     required bool isVoiceDetected,
     required double speechConfidence,
     bool voiceSubtracted = false,
+    double? speedMph,
+    double gForce = 0.0,
   }) {
     // Convert A-weighted RMS power to approximate dB(A) SPL
     // Typical smartphone mic: 0 dBFS ≈ 96–100 dB SPL
@@ -374,16 +496,35 @@ class AcousticDsp {
     final dbFs = 20.0 * (math.log(aRms) / math.ln10);
     final dbA = (dbFs + 98.0 + calibrationOffsetDb).clamp(32.0, 105.0);
 
-    // 3-band perceptual shares (scaled mildly so bass rumble doesn't swamp display)
-    final lowAdj = math.sqrt(math.max(lowEnergy, 1e-12)) * 0.72;
-    final midAdj = math.sqrt(math.max(midEnergy, 1e-12)) * 1.05;
-    final highAdj = math.sqrt(math.max(highEnergy, 1e-12)) * 1.15;
-    final bandSum = lowAdj + midAdj + highAdj;
+    // Operating-state conditioning (arXiv:2610.32310):
+    // When GPS speed is known, tire/road scales with rolling speed, wind ramps
+    // aerodynamically above ~15-45 mph, and powertrain scales with accel load.
+    double tireWeight = 0.78;
+    double engineWeight = 1.05;
+    double windWeight = 1.15;
+    if (speedMph != null) {
+      final rollingFactor = speedMph <= 2.0
+          ? 0.12
+          : (0.12 + 0.88 * (speedMph / 25.0).clamp(0.0, 1.0));
+      final aeroFactor = speedMph <= 15.0
+          ? 0.15
+          : (0.15 +
+              0.85 * math.pow(((speedMph - 15.0) / 55.0).clamp(0.0, 1.0), 1.6));
+      final loadFactor = 1.0 + gForce.clamp(0.0, 0.5) * 1.6;
+      tireWeight *= rollingFactor;
+      engineWeight *= loadFactor;
+      windWeight *= aeroFactor;
+    }
+
+    final tireAdj = math.sqrt(math.max(tireEnergy, 1e-12)) * tireWeight;
+    final engineAdj = math.sqrt(math.max(engineEnergy, 1e-12)) * engineWeight;
+    final windAdj = math.sqrt(math.max(windEnergy, 1e-12)) * windWeight;
+    final bandSum = tireAdj + engineAdj + windAdj;
 
     final breakdown = FrequencyBreakdown(
-      tireRoadPct: (lowAdj / bandSum) * 100.0,
-      enginePct: (midAdj / bandSum) * 100.0,
-      windPct: (highAdj / bandSum) * 100.0,
+      tireRoadPct: (tireAdj / bandSum) * 100.0,
+      enginePct: (engineAdj / bandSum) * 100.0,
+      windPct: (windAdj / bandSum) * 100.0,
     );
 
     return DspFrameResult(
@@ -392,7 +533,18 @@ class AcousticDsp {
       isVoiceDetected: isVoiceDetected,
       speechConfidence: speechConfidence.clamp(0.0, 1.0),
       voiceSubtracted: voiceSubtracted,
+      psycho: PsychoacousticMetrics(
+        tonality: tonality.clamp(0.0, 1.0),
+        sharpness: sharpness.clamp(0.0, 4.0),
+        impulsiveness: impulsiveness.clamp(0.0, 15.0),
+      ),
     );
+  }
+
+  /// Zwicker Hz -> Bark critical-band scale conversion.
+  static double _hzToBark(double f) {
+    return 13.0 * math.atan(0.00076 * f) +
+        3.5 * math.atan(math.pow(f / 7500.0, 2.0));
   }
 
   /// Standard IEC 61672 A-weighting linear amplitude gain at frequency f (Hz).

@@ -36,6 +36,7 @@ class DriveSensorController extends ChangeNotifier {
     enginePct: 0,
     windPct: 0,
   );
+  PsychoacousticMetrics _psycho = PsychoacousticMetrics.zero;
   bool _voiceDetected = false;
   bool _voiceSubtracted = false;
   int _voiceSubtractedCount = 0;
@@ -67,6 +68,7 @@ class DriveSensorController extends ChangeNotifier {
   double get currentGForce => _currentGForce;
   AccelState get accelState => _accelState;
   FrequencyBreakdown get breakdown => _breakdown;
+  PsychoacousticMetrics get psycho => _psycho;
   bool get voiceDetected => _voiceDetected;
   bool get voiceSubtracted => _voiceSubtracted;
   int get voiceSubtractedCount => _voiceSubtractedCount;
@@ -162,6 +164,7 @@ class DriveSensorController extends ChangeNotifier {
       enginePct: 0,
       windPct: 0,
     );
+    _psycho = PsychoacousticMetrics.zero;
     _dsp.reset();
     await _vad.reset();
     await _voiceSubtractor.reset();
@@ -305,6 +308,8 @@ class DriveSensorController extends ChangeNotifier {
               voiceOverride: d.isSpeech,
               speechConfidenceOverride: d.probability,
               speechMask257: speechMask,
+              speedMph: _currentSpeedMph,
+              gForce: _currentGForce,
             );
 
             final instantVoice = d.isSpeech || _manualVoiceWindows > 0;
@@ -324,6 +329,7 @@ class DriveSensorController extends ChangeNotifier {
               _currentDb = res.dbA;
               _hasReading = true;
               _breakdown = res.breakdown;
+              _psycho = res.psycho;
               _voiceDetected = res.isVoiceDetected || instantVoice;
               _voiceSubtracted = res.voiceSubtracted;
               if (res.voiceSubtracted) _voiceSubtractedCount++;
@@ -431,6 +437,7 @@ class DriveSensorController extends ChangeNotifier {
       voiceExcluded: voiceExcluded,
       isWet: _isWet,
       acOn: _acOn,
+      psycho: _psycho,
     );
     _sessionSamples.add(sample);
     _ribbonHistory.add(sample);
