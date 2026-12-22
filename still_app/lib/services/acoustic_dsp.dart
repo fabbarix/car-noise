@@ -11,6 +11,7 @@ class DspFrameResult {
     required this.speechConfidence,
     this.voiceSubtracted = false,
     this.psycho = PsychoacousticMetrics.zero,
+    this.wetRoadConfidence = 0.0,
   });
 
   final double dbA;
@@ -19,6 +20,9 @@ class DspFrameResult {
   final double speechConfidence;
   final bool voiceSubtracted;
   final PsychoacousticMetrics psycho;
+  final double wetRoadConfidence;
+
+  bool get isWetRoadLikely => wetRoadConfidence >= 0.65;
 }
 
 class _FrameEnergy {
@@ -29,6 +33,7 @@ class _FrameEnergy {
     required this.windEnergy,
     required this.tonality,
     required this.sharpness,
+    required this.wetSprayScore,
     required this.isVoiceDetected,
     required this.speechConfidence,
   });
@@ -39,6 +44,7 @@ class _FrameEnergy {
   final double windEnergy;
   final double tonality;
   final double sharpness;
+  final double wetSprayScore;
   final bool isVoiceDetected;
   final double speechConfidence;
 }
@@ -70,6 +76,7 @@ class AcousticDsp {
   double _allWindSum = 0.0;
   double _allTonalitySum = 0.0;
   double _allSharpnessSum = 0.0;
+  double _allWetSpraySum = 0.0;
 
   double _cleanAPowerSum = 0.0;
   double _cleanMaxAPower = 0.0;
@@ -78,6 +85,7 @@ class AcousticDsp {
   double _cleanWindSum = 0.0;
   double _cleanTonalitySum = 0.0;
   double _cleanSharpnessSum = 0.0;
+  double _cleanWetSpraySum = 0.0;
   double _maxSpeechConfidence = 0.0;
 
   bool get instantVoiceDetected => _instantVoiceDetected;
@@ -102,6 +110,7 @@ class AcousticDsp {
     _allWindSum = 0.0;
     _allTonalitySum = 0.0;
     _allSharpnessSum = 0.0;
+    _allWetSpraySum = 0.0;
     _cleanAPowerSum = 0.0;
     _cleanMaxAPower = 0.0;
     _cleanTireSum = 0.0;
@@ -109,6 +118,7 @@ class AcousticDsp {
     _cleanWindSum = 0.0;
     _cleanTonalitySum = 0.0;
     _cleanSharpnessSum = 0.0;
+    _cleanWetSpraySum = 0.0;
     _maxSpeechConfidence = 0.0;
   }
 
@@ -179,6 +189,7 @@ class AcousticDsp {
       _allWindSum += frame.windEnergy;
       _allTonalitySum += frame.tonality;
       _allSharpnessSum += frame.sharpness;
+      _allWetSpraySum += frame.wetSprayScore;
       if (frameConfidence > _maxSpeechConfidence) {
         _maxSpeechConfidence = frameConfidence;
       }
@@ -196,6 +207,7 @@ class AcousticDsp {
         _cleanWindSum += frame.windEnergy;
         _cleanTonalitySum += frame.tonality;
         _cleanSharpnessSum += frame.sharpness;
+        _cleanWetSpraySum += frame.wetSprayScore;
       } else if (frameVoice) {
         _voiceFrames++;
       } else {
@@ -209,6 +221,7 @@ class AcousticDsp {
         _cleanWindSum += frame.windEnergy;
         _cleanTonalitySum += frame.tonality;
         _cleanSharpnessSum += frame.sharpness;
+        _cleanWetSpraySum += frame.wetSprayScore;
       }
 
       if (_totalFrames >= targetFrames) {
@@ -223,6 +236,8 @@ class AcousticDsp {
         final meanTonality = (mostlyVoice ? _allTonalitySum : _cleanTonalitySum) / denom;
         final meanSharpness =
             (mostlyVoice ? _allSharpnessSum : _cleanSharpnessSum) / denom;
+        final meanWetSpray =
+            (mostlyVoice ? _allWetSpraySum : _cleanWetSpraySum) / denom;
         final impulsivenessDb = meanAPower > 1e-12
             ? (10.0 * math.log(math.max(peakAPower, meanAPower) / meanAPower) / math.ln10)
                 .clamp(0.0, 15.0)
@@ -238,6 +253,7 @@ class AcousticDsp {
             tonality: meanTonality,
             sharpness: meanSharpness,
             impulsiveness: impulsivenessDb,
+            wetSprayScore: meanWetSpray,
             calibrationOffsetDb: calibrationOffsetDb,
             isVoiceDetected: mostlyVoice,
             speechConfidence: _maxSpeechConfidence,
@@ -259,6 +275,7 @@ class AcousticDsp {
         _allWindSum = 0.0;
         _allTonalitySum = 0.0;
         _allSharpnessSum = 0.0;
+        _allWetSpraySum = 0.0;
         _cleanAPowerSum = 0.0;
         _cleanMaxAPower = 0.0;
         _cleanTireSum = 0.0;
@@ -266,6 +283,7 @@ class AcousticDsp {
         _cleanWindSum = 0.0;
         _cleanTonalitySum = 0.0;
         _cleanSharpnessSum = 0.0;
+        _cleanWetSpraySum = 0.0;
         _maxSpeechConfidence = 0.0;
       }
     }
@@ -279,6 +297,7 @@ class AcousticDsp {
   DspFrameResult analyzePcm16(
     Uint8List bytes, {
     double calibrationOffsetDb = 0.0,
+    double? speedMph,
   }) {
     final sampleCount = bytes.length ~/ 2;
     if (sampleCount < fftSize) {
@@ -304,9 +323,11 @@ class AcousticDsp {
       tonality: frame.tonality,
       sharpness: frame.sharpness,
       impulsiveness: 0.0,
+      wetSprayScore: frame.wetSprayScore,
       calibrationOffsetDb: calibrationOffsetDb,
       isVoiceDetected: frame.isVoiceDetected,
       speechConfidence: frame.speechConfidence,
+      speedMph: speedMph,
     );
   }
 
@@ -368,6 +389,14 @@ class AcousticDsp {
     double logSpeechMagSum = 0.0;
     int speechBins = 0;
 
+    // Wet-road tire-spray acoustic signature (inspired by arXiv:1511.07035):
+    // 2000–7000 Hz broadband hiss vs 120–800 Hz low-frequency road rumble.
+    double lowRoadBroadbandEnergy = 1e-12;
+    double sprayBroadbandEnergy = 1e-12;
+    double sprayRawEnergy = 1e-12;
+    double logSprayMagSum = 0.0;
+    int sprayBins = 0;
+
     final scratch7 = Float64List(7);
 
     for (int k = 1; k < half; k++) {
@@ -426,6 +455,15 @@ class AcousticDsp {
       sharpnessNum += loudnessProxy * gZ * z;
       sharpnessDen += loudnessProxy;
 
+      if (freq >= 120 && freq <= 800) {
+        lowRoadBroadbandEnergy += broadband;
+      } else if (freq >= 2000 && freq <= 7000) {
+        sprayBroadbandEnergy += broadband;
+        sprayRawEnergy += magSq;
+        logSprayMagSum += math.log(math.max(magSq, 1e-12));
+        sprayBins++;
+      }
+
       if (freq >= 300 && freq <= 3400) {
         speechBandEnergy += magSq;
         logSpeechMagSum += math.log(math.max(magSq, 1e-12));
@@ -435,6 +473,21 @@ class AcousticDsp {
 
     final tonality = (tonalSum / tonalBandTotal).clamp(0.0, 1.0);
     final sharpness = (0.11 * (sharpnessNum / sharpnessDen)).clamp(0.0, 4.0);
+
+    // Wet-road tire spray score (broadband 2–7 kHz energy vs 120–800 Hz, gated by spectral flatness)
+    double wetSprayScore = 0.0;
+    if (sprayBroadbandEnergy > 1e-8 && sprayBins > 0) {
+      final sprayGeomMean = math.exp(logSprayMagSum / sprayBins);
+      final sprayArithMean = sprayRawEnergy / sprayBins;
+      final sprayFlatness =
+          (sprayGeomMean / math.max(sprayArithMean, 1e-12)).clamp(0.0, 1.0);
+      final sprayRatioDb = 10.0 *
+          math.log(sprayBroadbandEnergy / math.max(lowRoadBroadbandEnergy, 1e-12)) /
+          math.ln10;
+      final ratioScore = ((sprayRatioDb + 12.0) / 12.0).clamp(0.0, 1.0);
+      final flatnessScore = ((sprayFlatness - 0.18) / 0.27).clamp(0.0, 1.0);
+      wetSprayScore = (ratioScore * flatnessScore).clamp(0.0, 1.0);
+    }
 
     final aRms = math.sqrt(math.max(aWeightedPower, 1e-12));
     final dbFs = 20.0 * (math.log(aRms) / math.ln10);
@@ -470,6 +523,7 @@ class AcousticDsp {
       windEnergy: windEnergy,
       tonality: tonality,
       sharpness: sharpness,
+      wetSprayScore: wetSprayScore,
       isVoiceDetected: _voiceHoldFrames > 0,
       speechConfidence: confidence.clamp(0.0, 1.0),
     );
@@ -483,6 +537,7 @@ class AcousticDsp {
     required double tonality,
     required double sharpness,
     required double impulsiveness,
+    required double wetSprayScore,
     required double calibrationOffsetDb,
     required bool isVoiceDetected,
     required double speechConfidence,
@@ -527,6 +582,13 @@ class AcousticDsp {
       windPct: (windAdj / bandSum) * 100.0,
     );
 
+    double wetRoadConfidence = 0.0;
+    if (speedMph != null && speedMph >= 20.0) {
+      final speedRamp =
+          0.85 + 0.15 * ((speedMph - 20.0) / 25.0).clamp(0.0, 1.0);
+      wetRoadConfidence = (wetSprayScore * speedRamp).clamp(0.0, 1.0);
+    }
+
     return DspFrameResult(
       dbA: dbA,
       breakdown: breakdown,
@@ -538,6 +600,7 @@ class AcousticDsp {
         sharpness: sharpness.clamp(0.0, 4.0),
         impulsiveness: impulsiveness.clamp(0.0, 15.0),
       ),
+      wetRoadConfidence: wetRoadConfidence,
     );
   }
 
