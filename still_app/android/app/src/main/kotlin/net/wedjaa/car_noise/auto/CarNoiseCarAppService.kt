@@ -128,9 +128,13 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
 
         // Right-side Hero Card graphic (Car App API >= 4)
         if (carContext.carAppApiLevel >= 4) {
-            val heroBitmap = AutoHeroRenderer.render(s)
-            val heroIcon = CarIcon.Builder(IconCompat.createWithBitmap(heroBitmap)).build()
-            paneBuilder.setImage(heroIcon)
+            try {
+                val heroBitmap = AutoHeroRenderer.render(s)
+                val heroIcon = CarIcon.Builder(IconCompat.createWithBitmap(heroBitmap)).build()
+                paneBuilder.setImage(heroIcon)
+            } catch (_: Throwable) {
+                // Never crash the head-unit template if bitmap rendering fails
+            }
         }
 
         // Primary Action 1: Start / Pause / Resume
@@ -150,7 +154,7 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
                 .build()
         )
 
-        // Primary Action 2: Save Drive (when recording) or Switch Car (when standby)
+        // Primary Action 2: Save Drive (when recording) or Road Auto toggle (when standby)
         if (s.isRecording) {
             paneBuilder.addAction(
                 Action.Builder()
@@ -164,18 +168,6 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
         } else {
             paneBuilder.addAction(
                 Action.Builder()
-                    .setTitle("Garage")
-                    .setOnClickListener {
-                        screenManager.push(CarNoiseGarageScreen(carContext))
-                    }
-                    .build()
-            )
-        }
-
-        // Top ActionStrip: Garage switcher + Auto Road toggle
-        val actionStrip = ActionStrip.Builder()
-            .addAction(
-                Action.Builder()
                     .setTitle(if (s.autoRoad) "Road: Auto" else "Road: Manual")
                     .setOnClickListener {
                         CarNoiseAutoBridge.sendCommand("toggleAutoRoad")
@@ -183,9 +175,13 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
                     }
                     .build()
             )
+        }
+
+        // Top ActionStrip: ACTIONS_CONSTRAINTS_SIMPLE allows at most 1 custom-titled action
+        val actionStrip = ActionStrip.Builder()
             .addAction(
                 Action.Builder()
-                    .setTitle("Cars")
+                    .setTitle("Garage")
                     .setOnClickListener {
                         screenManager.push(CarNoiseGarageScreen(carContext))
                     }
