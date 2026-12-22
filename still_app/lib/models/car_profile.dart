@@ -128,6 +128,19 @@ class PsychoacousticMetrics {
     if (impulsiveness >= 5.5) return 'Impulsive / bumpy';
     return 'Smooth & balanced';
   }
+
+  Map<String, dynamic> toJson() => {
+        'tonality': tonality,
+        'sharpness': sharpness,
+        'impulsiveness': impulsiveness,
+      };
+
+  factory PsychoacousticMetrics.fromJson(Map<String, dynamic> json) =>
+      PsychoacousticMetrics(
+        tonality: (json['tonality'] as num?)?.toDouble() ?? 0.0,
+        sharpness: (json['sharpness'] as num?)?.toDouble() ?? 0.0,
+        impulsiveness: (json['impulsiveness'] as num?)?.toDouble() ?? 0.0,
+      );
 }
 
 class AcousticSample {
@@ -259,6 +272,8 @@ class DriveSessionRecord {
     required this.isWet,
     required this.acOn,
     this.bucketDeltas = const {},
+    this.notes = '',
+    this.avgPsycho,
   });
 
   final String id;
@@ -271,6 +286,27 @@ class DriveSessionRecord {
   final bool isWet;
   final bool acOn;
   final Map<String, RecordedBucket> bucketDeltas;
+  final String notes;
+  final PsychoacousticMetrics? avgPsycho;
+
+  DriveSessionRecord copyWith({
+    String? notes,
+  }) {
+    return DriveSessionRecord(
+      id: id,
+      carId: carId,
+      recordedAt: recordedAt,
+      durationSeconds: durationSeconds,
+      avgDb: avgDb,
+      voiceExcludedCount: voiceExcludedCount,
+      roads: roads,
+      isWet: isWet,
+      acOn: acOn,
+      bucketDeltas: bucketDeltas,
+      notes: notes ?? this.notes,
+      avgPsycho: avgPsycho,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -283,6 +319,8 @@ class DriveSessionRecord {
         'isWet': isWet,
         'acOn': acOn,
         'bucketDeltas': bucketDeltas.map((k, v) => MapEntry(k, v.toJson())),
+        'notes': notes,
+        if (avgPsycho != null) 'avgPsycho': avgPsycho!.toJson(),
       };
 
   factory DriveSessionRecord.fromJson(Map<String, dynamic> json) =>
@@ -300,6 +338,12 @@ class DriveSessionRecord {
         acOn: json['acOn'] as bool? ?? false,
         bucketDeltas: (json['bucketDeltas'] as Map<String, dynamic>? ?? {})
             .map((k, v) => MapEntry(k, RecordedBucket.fromJson(v as Map<String, dynamic>))),
+        notes: json['notes'] as String? ?? '',
+        avgPsycho: json['avgPsycho'] != null
+            ? PsychoacousticMetrics.fromJson(
+                json['avgPsycho'] as Map<String, dynamic>,
+              )
+            : null,
       );
 }
 

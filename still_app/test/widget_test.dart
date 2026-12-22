@@ -1,14 +1,16 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:still_app/main.dart';
 import 'package:still_app/models/car_profile.dart';
+import 'package:still_app/screens/session_detail_screen.dart';
 import 'package:still_app/services/acoustic_dsp.dart';
 import 'package:still_app/services/silero_vad_service.dart';
 import 'package:still_app/state/still_store.dart';
+import 'package:still_app/theme/still_theme.dart';
 
 void main() {
   setUp(() {
@@ -355,6 +357,210 @@ void main() {
       store.setAveragingWindowSeconds(99);
       expect(store.averagingWindowSeconds, 5);
     });
+
+    test('saveDriveSession stores avgPsycho and updateSessionNotes persists notes', () async {
+      final store = StillStore();
+      await store.load();
+      final car = await store.addCar(
+        year: 2025,
+        makeModel: 'Lucid Air',
+        powertrain: 'EV',
+      );
+
+      await store.saveDriveSession(
+        carId: car.id,
+        samples: [
+          AcousticSample(
+            timestamp: DateTime(2025, 3, 15, 14, 30),
+            dbA: 58.0,
+            speedMph: 60.0,
+            gForce: 0.01,
+            accelState: AccelState.cruise,
+            roadType: RoadType.highway,
+            breakdown: const FrequencyBreakdown(
+              tireRoadPct: 50,
+              enginePct: 20,
+              windPct: 30,
+            ),
+            voiceExcluded: false,
+            isWet: false,
+            acOn: true,
+            psycho: const PsychoacousticMetrics(
+              tonality: 0.20,
+              sharpness: 1.00,
+              impulsiveness: 2.0,
+            ),
+          ),
+          AcousticSample(
+            timestamp: DateTime(2025, 3, 15, 14, 31),
+            dbA: 62.0,
+            speedMph: 60.0,
+            gForce: 0.01,
+            accelState: AccelState.cruise,
+            roadType: RoadType.highway,
+            breakdown: const FrequencyBreakdown(
+              tireRoadPct: 40,
+              enginePct: 30,
+              windPct: 30,
+            ),
+            voiceExcluded: false,
+            isWet: false,
+            acOn: true,
+            psycho: const PsychoacousticMetrics(
+              tonality: 0.40,
+              sharpness: 1.40,
+              impulsiveness: 4.0,
+            ),
+          ),
+        ],
+        durationSeconds: 125,
+        isWet: false,
+        acOn: true,
+      );
+
+      final sess = store.sessions.first;
+      expect(sess.avgPsycho, isNotNull);
+      expect(sess.avgPsycho!.tonality, closeTo(0.30, 0.001));
+      expect(sess.avgPsycho!.sharpness, closeTo(1.20, 0.001));
+      expect(sess.avgPsycho!.impulsiveness, closeTo(3.0, 0.001));
+      expect(sess.notes, isEmpty);
+
+      await store.updateSessionNotes(sess.id, 'Michelin Pilot Sport EV on smooth asphalt');
+      expect(
+        store.sessions.first.notes,
+        'Michelin Pilot Sport EV on smooth asphalt',
+      );
+
+      // Verify persistence across a fresh StillStore load
+      final reloaded = StillStore();
+      await reloaded.load();
+      expect(reloaded.sessions.length, 1);
+      expect(
+        reloaded.sessions.first.notes,
+        'Michelin Pilot Sport EV on smooth asphalt',
+      );
+      expect(reloaded.sessions.first.avgPsycho, isNotNull);
+      expect(reloaded.sessions.first.avgPsycho!.tonality, closeTo(0.30, 0.001));
+
+      // Verify backward-compatible DriveSessionRecord.fromJson without notes/avgPsycho
+      final legacy = DriveSessionRecord.fromJson({
+        'id': 'legacy-1',
+        'carId': car.id,
+        'recordedAt': DateTime(2025, 1, 1).toIso8601String(),
+        'durationSeconds': 45,
+        'avgDb': 61.5,
+        'voiceExcludedCount': 0,
+        'roads': ['city'],
+        'isWet': false,
+        'acOn': false,
+      });
+      expect(legacy.notes, '');
+      expect(legacy.avgPsycho, isNull);
+    });
+  });
+
+  testWidgets('SessionDetailScreen displays stats, bucket breakdown, and saves edited notes',
+      (WidgetTester tester) async {
+    final store = StillStore();
+    await store.load();
+    final car = await store.addCar(
+      year: 2025,
+      makeModel: 'BMW i4 eDrive40',
+      powertrain: 'EV',
+    );
+    await store.saveDriveSession(
+      carId: car.id,
+      samples: [
+        AcousticSample(
+          timestamp: DateTime(2025, 4, 10, 9, 15),
+          dbA: 63.4,
+          speedMph: 60.0,
+          gForce: 0.02,
+          accelState: AccelState.cruise,
+          roadType: RoadType.highway,
+          breakdown: const FrequencyBreakdown(
+            tireRoadPct: 50,
+            enginePct: 20,
+            windPct: 30,
+          ),
+          voiceExcluded: false,
+          isWet: true,
+          acOn: true,
+          psycho: const PsychoacousticMetrics(
+            tonality: 0.18,
+            sharpness: 1.15,
+            impulsiveness: 2.8,
+          ),
+        ),
+        AcousticSample(
+          timestamp: DateTime(2025, 4, 10, 9, 16),
+          dbA: 82.0,
+          speedMph: 60.0,
+          gForce: 0.02,
+          accelState: AccelState.cruise,
+          roadType: RoadType.highway,
+          breakdown: const FrequencyBreakdown(
+            tireRoadPct: 10,
+            enginePct: 80,
+            windPct: 10,
+          ),
+          voiceExcluded: true,
+          isWet: true,
+          acOn: true,
+        ),
+      ],
+      durationSeconds: 95,
+      isWet: true,
+      acOn: true,
+    );
+    final sessionId = store.sessions.first.id;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: StillTheme.build(),
+        home: SessionDetailScreen(store: store, sessionId: sessionId),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('2025 BMW i4 eDrive40'), findsOneWidget);
+    expect(find.text('63.4'), findsOneWidget);
+    expect(find.text('01:35'), findsOneWidget);
+    expect(find.text('Wet Road'), findsOneWidget);
+    expect(find.text('AC On'), findsOneWidget);
+    expect(find.text('1 speech muted'), findsOneWidget);
+
+    // Sound Quality card
+    expect(find.text('SOUND QUALITY'), findsOneWidget);
+    expect(find.text('18%'), findsOneWidget);
+    expect(find.text('1.15'), findsOneWidget);
+    expect(find.text('2.8 dB'), findsOneWidget);
+
+    // Speed & Road Breakdown card
+    expect(find.text('SPEED & ROAD BREAKDOWN'), findsOneWidget);
+    expect(find.text('Highway · 60 mph · Cruise'), findsOneWidget);
+    expect(find.text('Tire 50% · Engine 20% · Wind 30%'), findsOneWidget);
+    expect(find.text('63.4 dB'), findsOneWidget);
+    expect(find.text('1 sample'), findsOneWidget);
+
+    // Scroll to Test-Drive Notes card, enter text, and save
+    await tester.scrollUntilVisible(
+      find.text('Save Notes'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(
+      find.byType(TextField),
+      'Wet concrete highway, AC fan speed 2',
+    );
+    await tester.tap(find.text('Save Notes'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Session notes saved.'), findsOneWidget);
+    expect(
+      store.sessions.first.notes,
+      'Wet concrete highway, AC fan speed 2',
+    );
   });
 
   testWidgets('Prompts to create first car on empty launch, then navigates tabs',

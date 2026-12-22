@@ -4,6 +4,7 @@ import '../models/car_profile.dart';
 import '../state/still_store.dart';
 import '../theme/still_theme.dart';
 import '../widgets/editorial_widgets.dart';
+import 'session_detail_screen.dart';
 
 /// Opens the modal bottom sheet to create a new vehicle profile.
 Future<CarProfile?> showAddCarDialog(
@@ -652,48 +653,99 @@ class GarageScreen extends StatelessWidget {
             final carLabel = car?.shortName ?? 'Vehicle';
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: EditorialCard(
-                padding: const EdgeInsets.fromLTRB(13, 8, 6, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            carLabel,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            '${sess.roads.map((r) => r.shortCode).join(' · ')} · ${sess.durationSeconds}s · ${sess.voiceExcludedCount} speech muted',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: StillColors.inkSecondary,
-                            ),
-                          ),
-                        ],
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    Navigator.push<void>(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => SessionDetailScreen(
+                          store: store,
+                          sessionId: sess.id,
+                        ),
                       ),
+                    );
+                  },
+                  child: EditorialCard(
+                    padding: const EdgeInsets.fromLTRB(13, 8, 6, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      carLabel,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  if (sess.notes.isNotEmpty) ...[
+                                    const SizedBox(width: 6),
+                                    const Icon(
+                                      Icons.notes_rounded,
+                                      size: 13,
+                                      color: StillColors.inkMuted,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              Text(
+                                '${sess.roads.map((r) => r.shortCode).join(' · ')} · ${sess.durationSeconds}s · ${sess.voiceExcludedCount} speech muted',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: StillColors.inkSecondary,
+                                ),
+                              ),
+                              if (sess.notes.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  sess.notes,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontStyle: FontStyle.italic,
+                                    color: StillColors.inkMuted,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        Text(
+                          '${sess.avgDb.toStringAsFixed(1)} dB',
+                          style: StillTheme.monoStyle.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: StillColors.inkMuted,
+                        ),
+                        IconButton(
+                          tooltip: 'Delete session',
+                          onPressed: () =>
+                              _confirmDeleteSession(context, sess, carLabel),
+                          icon:
+                              const Icon(Icons.delete_outline_rounded, size: 18),
+                          color: StillColors.terracotta,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ],
                     ),
-                    Text(
-                      '${sess.avgDb.toStringAsFixed(1)} dB',
-                      style: StillTheme.monoStyle.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      tooltip: 'Delete session',
-                      onPressed: () =>
-                          _confirmDeleteSession(context, sess, carLabel),
-                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      color: StillColors.terracotta,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             );

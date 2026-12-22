@@ -271,6 +271,15 @@ class StillStore extends ChangeNotifier {
 
     final avgDb =
         cleanSamples.fold<double>(0, (sum, s) => sum + s.dbA) / cleanSamples.length;
+    final avgPsycho = PsychoacousticMetrics(
+      tonality: cleanSamples.fold<double>(0, (sum, s) => sum + s.psycho.tonality) /
+          cleanSamples.length,
+      sharpness: cleanSamples.fold<double>(0, (sum, s) => sum + s.psycho.sharpness) /
+          cleanSamples.length,
+      impulsiveness: cleanSamples.fold<double>(
+              0, (sum, s) => sum + s.psycho.impulsiveness) /
+          cleanSamples.length,
+    );
     final voiceExcludedCount = samples.where((s) => s.voiceExcluded).length;
     final roadsVisited = cleanSamples.map((s) => s.roadType).toSet();
 
@@ -300,6 +309,7 @@ class StillStore extends ChangeNotifier {
       isWet: isWet,
       acOn: acOn,
       bucketDeltas: sessionBuckets,
+      avgPsycho: avgPsycho,
     );
 
     _sessions = [record, ..._sessions];
@@ -322,6 +332,17 @@ class StillStore extends ChangeNotifier {
       );
     }
 
+    notifyListeners();
+    await _persist();
+  }
+
+  /// Updates notes for a recorded session and persists to storage.
+  Future<void> updateSessionNotes(String sessionId, String notes) async {
+    final idx = _sessions.indexWhere((s) => s.id == sessionId);
+    if (idx == -1) return;
+
+    _sessions = List<DriveSessionRecord>.from(_sessions);
+    _sessions[idx] = _sessions[idx].copyWith(notes: notes.trim());
     notifyListeners();
     await _persist();
   }
