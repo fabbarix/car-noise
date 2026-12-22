@@ -24,6 +24,12 @@ class DriveSensorController extends ChangeNotifier {
   RoadType _roadType = RoadType.highway;
   bool _isWet = false;
   bool _acOn = false;
+  bool _autoRoadTagging = true;
+  bool _autoWetDetection = true;
+  final List<double> _recentSpeedsMph = [];
+  int _wetConsecutiveCount = 0;
+  int _dryConsecutiveCount = 0;
+  double _wetRoadConfidence = 0.0;
 
   // Live telemetry
   double _currentDb = 0.0;
@@ -60,6 +66,9 @@ class DriveSensorController extends ChangeNotifier {
   RoadType get roadType => _roadType;
   bool get isWet => _isWet;
   bool get acOn => _acOn;
+  bool get autoRoadTagging => _autoRoadTagging;
+  bool get autoWetDetection => _autoWetDetection;
+  double get wetRoadConfidence => _wetRoadConfidence;
   int get averagingWindowSeconds => _averagingWindowSeconds;
 
   double get currentDb => _currentDb;
@@ -88,12 +97,76 @@ class DriveSensorController extends ChangeNotifier {
 
   void setRoadType(RoadType road) {
     _roadType = road;
+    _autoRoadTagging = false;
+    notifyListeners();
+  }
+
+  void toggleAutoRoadTagging() {
+    setAutoRoadTagging(!_autoRoadTagging);
+  }
+
+  void setAutoRoadTagging(bool enabled) {
+    if (_autoRoadTagging == enabled) return;
+    _autoRoadTagging = enabled;
+    if (_autoRoadTagging && _recentSpeedsMph.isNotEmpty) {
+      _roadType = classifyRoadFromSpeedHistory(_recentSpeedsMph, _roadType);
+    }
+    notifyListeners();
+  }
+
+  void toggleAutoWetDetection() {
+    _autoWetDetection = !_autoWetDetection;
+    _wetConsecutiveCount = 0;
+    _dryConsecutiveCount = 0;
     notifyListeners();
   }
 
   void toggleWet() {
     _isWet = !_isWet;
+    _autoWetDetection = false;
+    _wetConsecutiveCount = 0;
+    _dryConsecutiveCount = 0;
     notifyListeners();
+  }
+
+  /// Speed-based road classifier with hysteresis over a rolling window of recent GPS speeds.
+  @visibleForTesting
+  RoadType classifyRoadFromSpeedHistory(
+    List<double> recentSpeedsMph,
+    RoadType current,
+  ) {
+    if (recentSpeedsMph.isEmpty) return current;
+    final window = recentSpeedsMph.length > 12
+        ? recentSpeedsMph.sublist(recentSpeedsMph.length - 12)
+        : recentSpeedsMph;
+    final avg = window.fold<double>(0.0, (sum, s) => sum + s) / window.length;
+
+    if (avg >= 54.0) return RoadType.highway;
+    if (avg <= 33.0) return RoadType.city;
+    if (avg >= 36.0 && avg <= 53.0) return RoadType.countryside;
+    return current;
+  }
+
+  void _updateAutoWetState(double wetConfidence) {
+    if (!_autoWetDetection || _currentSpeedMph < 20.0) {
+      return;
+    }
+    if (wetConfidence >= 0.65) {
+      _wetConsecutiveCount++;
+      _dryConsecutiveCount = 0;
+      if (!_isWet && _wetConsecutiveCount >= 3) {
+        _isWet = true;
+      }
+    } else if (wetConfidence < 0.35) {
+      _dryConsecutiveCount++;
+      _wetConsecutiveCount = 0;
+      if (_isWet && _dryConsecutiveCount >= 4) {
+        _isWet = false;
+      }
+    } else {
+      _wetConsecutiveCount = 0;
+      _dryConsecutiveCount = 0;
+    }
   }
 
   void toggleAc() {
@@ -151,6 +224,10 @@ class DriveSensorController extends ChangeNotifier {
 
     _sessionSamples.clear();
     _ribbonHistory.clear();
+    _recentSpeedsMph.clear();
+    _wetConsecutiveCount = 0;
+    _dryConsecutiveCount = 0;
+    _wetRoadConfidence = 0.0;
     _elapsedSeconds = 0;
     _voiceSubtracted = false;
     _voiceSubtractedCount = 0;
@@ -159,6 +236,10 @@ class DriveSensorController extends ChangeNotifier {
     _currentSpeedMph = 0.0;
     _currentGForce = 0.0;
     _accelState = AccelState.idle;
+    _recentSpeedsMph.clear();
+    _wetConsecutiveCount = 0;
+    _dryConsecutiveCount = 0;
+    _wetRoadConfidence = 0.0;
     _breakdown = const FrequencyBreakdown(
       tireRoadPct: 0,
       enginePct: 0,
@@ -206,6 +287,10 @@ class DriveSensorController extends ChangeNotifier {
     _currentSpeedMph = 0.0;
     _currentGForce = 0.0;
     _accelState = AccelState.idle;
+    _recentSpeedsMph.clear();
+    _wetConsecutiveCount = 0;
+    _dryConsecutiveCount = 0;
+    _wetRoadConfidence = 0.0;
 
     _clockTimer?.cancel();
     _clockTimer = null;
@@ -262,6 +347,18 @@ class DriveSensorController extends ChangeNotifier {
           final speedMs = math.max(0.0, pos.speed);
           _currentSpeedMph = speedMs * 2.23694;
           _accelState = _classifyAccel(_currentSpeedMph, _currentGForce);
+          _recentSpeedsMph.add(_currentSpeedMph);
+          if (_recentSpeedsMph.length > 10) {
+            _recentSpeedsMph.removeAt(0);
+          }
+          if (_autoRoadTagging && _recentSpeedsMph.length >= 3) {
+            final classified =
+                classifyRoadFromSpeedHistory(_recentSpeedsMph, _roadType);
+            if (classified != _roadType) {
+              _roadType = classified;
+              notifyListeners();
+            }
+          }
         });
       }
 
@@ -330,6 +427,8 @@ class DriveSensorController extends ChangeNotifier {
               _hasReading = true;
               _breakdown = res.breakdown;
               _psycho = res.psycho;
+              _wetRoadConfidence = res.wetRoadConfidence;
+              _updateAutoWetState(res.wetRoadConfidence);
               _voiceDetected = res.isVoiceDetected || instantVoice;
               _voiceSubtracted = res.voiceSubtracted;
               if (res.voiceSubtracted) _voiceSubtractedCount++;
@@ -452,7 +551,7 @@ class DriveSensorController extends ChangeNotifier {
     stop(discard: true);
     _vad.dispose();
     _voiceSubtractor.dispose();
-    _recorder.dispose();
+    _recorder.dispose().catchError((_) {});
     super.dispose();
   }
 }

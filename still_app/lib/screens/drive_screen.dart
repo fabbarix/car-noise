@@ -589,13 +589,46 @@ class _DriveScreenState extends State<DriveScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text('ROAD SURFACE (ONE-TAP)', style: StillTheme.sectionTitle()),
-            Text(
-              ctrl.roadType.label,
-              style: StillTheme.monoStyle.copyWith(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: StillColors.ink,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GestureDetector(
+                  onTap: ctrl.toggleAutoRoadTagging,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: ctrl.autoRoadTagging
+                          ? StillColors.sageSoft
+                          : StillColors.well,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: ctrl.autoRoadTagging
+                            ? StillColors.sage.withValues(alpha: 0.45)
+                            : StillColors.hairline,
+                      ),
+                    ),
+                    child: Text(
+                      'AUTO',
+                      style: StillTheme.eyebrow(
+                        color: ctrl.autoRoadTagging
+                            ? StillColors.sage
+                            : StillColors.inkMuted,
+                      ).copyWith(fontSize: 9.5),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  ctrl.roadType.label,
+                  style: StillTheme.monoStyle.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: StillColors.ink,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -823,9 +856,12 @@ class _DriveScreenState extends State<DriveScreen> {
                   Row(
                     children: [
                       _ContextChip(
-                        label: ctrl.isWet ? 'Wet Road' : 'Dry Road',
+                        label: ctrl.autoWetDetection
+                            ? (ctrl.isWet ? 'Auto Wet' : 'Auto Dry')
+                            : (ctrl.isWet ? 'Wet Road' : 'Dry Road'),
                         active: ctrl.isWet,
                         onTap: ctrl.toggleWet,
+                        onLongPress: ctrl.toggleAutoWetDetection,
                       ),
                       const SizedBox(width: 6),
                       _ContextChip(
@@ -981,16 +1017,19 @@ class _ContextChip extends StatelessWidget {
     required this.label,
     required this.active,
     required this.onTap,
+    this.onLongPress,
   });
 
   final String label;
   final bool active;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
         decoration: BoxDecoration(

@@ -8,6 +8,7 @@ import 'package:still_app/main.dart';
 import 'package:still_app/models/car_profile.dart';
 import 'package:still_app/screens/session_detail_screen.dart';
 import 'package:still_app/services/acoustic_dsp.dart';
+import 'package:still_app/services/drive_sensor_service.dart';
 import 'package:still_app/services/silero_vad_service.dart';
 import 'package:still_app/state/still_store.dart';
 import 'package:still_app/theme/still_theme.dart';
@@ -168,6 +169,139 @@ void main() {
         dsp.analyzePcm16(highBytes).psycho.sharpness,
         greaterThan(dsp.analyzePcm16(lowBytes).psycho.sharpness),
       );
+    });
+
+    test('detects wet-road high-frequency broadband spray at speed and returns 0.0 at 0 mph', () {
+      final dsp = AcousticDsp();
+      final rng = math.Random(42);
+
+      // 1) Broadband high-frequency hiss (white noise) at 45 mph -> high wetRoadConfidence
+      final hissBytes = Uint8List(AcousticDsp.sampleRate * 2);
+      final bdHiss = ByteData.sublistView(hissBytes);
+      for (int i = 0; i < AcousticDsp.sampleRate; i++) {
+        final sample = ((rng.nextDouble() * 2.0 - 1.0) * 6000).round();
+        bdHiss.setInt16(i * 2, sample, Endian.little);
+      }
+
+      final wetRes = dsp.addPcm16Chunk(
+        hissBytes,
+        windowSeconds: 1,
+        voiceOverride: false,
+        speedMph: 45.0,
+      );
+      expect(wetRes.length, 1);
+      expect(wetRes.first.wetRoadConfidence, greaterThanOrEqualTo(0.65));
+      expect(wetRes.first.isWetRoadLikely, isTrue);
+
+      // 2) Same hiss at 0 mph must return 0.0 wetRoadConfidence
+      dsp.reset();
+      final parkedRes = dsp.addPcm16Chunk(
+        hissBytes,
+        windowSeconds: 1,
+        voiceOverride: false,
+        speedMph: 0.0,
+      );
+      expect(parkedRes.length, 1);
+      expect(parkedRes.first.wetRoadConfidence, 0.0);
+      expect(parkedRes.first.isWetRoadLikely, isFalse);
+
+      // 3) Low-frequency road rumble (120–400 Hz) at 45 mph -> much lower wetRoadConfidence
+      final rumbleBytes = Uint8List(AcousticDsp.sampleRate * 2);
+      final bdRumble = ByteData.sublistView(rumbleBytes);
+      for (int i = 0; i < AcousticDsp.sampleRate; i++) {
+        final t = i / AcousticDsp.sampleRate;
+        final s = (math.sin(2 * math.pi * 150 * t) * 3000 +
+                math.sin(2 * math.pi * 260 * t) * 2500 +
+                math.sin(2 * math.pi * 380 * t) * 2000)
+            .round();
+        bdRumble.setInt16(i * 2, s, Endian.little);
+      }
+      dsp.reset();
+      final dryRes = dsp.addPcm16Chunk(
+        rumbleBytes,
+        windowSeconds: 1,
+        voiceOverride: false,
+        speedMph: 45.0,
+      );
+      expect(dryRes.length, 1);
+      expect(
+        wetRes.first.wetRoadConfidence,
+        greaterThan(dryRes.first.wetRoadConfidence),
+      );
+      expect(dryRes.first.isWetRoadLikely, isFalse);
+    });
+  });
+
+  group('DriveSensorController auto road & wet tagging', () {
+    test('classifyRoadFromSpeedHistory classifies city, countryside, highway with hysteresis', () {
+      final ctrl = DriveSensorController();
+      addTearDown(ctrl.dispose);
+
+      // Highway >= 54 mph
+      expect(
+        ctrl.classifyRoadFromSpeedHistory(
+          [55, 58, 60, 62, 65, 64, 60, 58],
+          RoadType.city,
+        ),
+        RoadType.highway,
+      );
+
+      // Countryside 36..53 mph
+      expect(
+        ctrl.classifyRoadFromSpeedHistory(
+          [40, 42, 44, 45, 43, 41, 44, 46],
+          RoadType.highway,
+        ),
+        RoadType.countryside,
+      );
+
+      // City <= 33 mph
+      expect(
+        ctrl.classifyRoadFromSpeedHistory(
+          [18, 22, 25, 10, 0, 15, 28, 24],
+          RoadType.countryside,
+        ),
+        RoadType.city,
+      );
+
+      // Hysteresis band 33..36 mph retains current road type
+      expect(
+        ctrl.classifyRoadFromSpeedHistory([34.5, 34.5, 34.5], RoadType.city),
+        RoadType.city,
+      );
+      expect(
+        ctrl.classifyRoadFromSpeedHistory([34.5, 34.5, 34.5], RoadType.countryside),
+        RoadType.countryside,
+      );
+
+      // Hysteresis band 53..54 mph retains current road type
+      expect(
+        ctrl.classifyRoadFromSpeedHistory([53.5, 53.5, 53.5], RoadType.countryside),
+        RoadType.countryside,
+      );
+      expect(
+        ctrl.classifyRoadFromSpeedHistory([53.5, 53.5, 53.5], RoadType.highway),
+        RoadType.highway,
+      );
+    });
+
+    test('manual setRoadType disables autoRoadTagging and toggleWet disables autoWetDetection', () {
+      final ctrl = DriveSensorController();
+      addTearDown(ctrl.dispose);
+
+      expect(ctrl.autoRoadTagging, isTrue);
+      expect(ctrl.autoWetDetection, isTrue);
+
+      ctrl.setRoadType(RoadType.dirt);
+      expect(ctrl.roadType, RoadType.dirt);
+      expect(ctrl.autoRoadTagging, isFalse);
+
+      ctrl.toggleAutoRoadTagging();
+      expect(ctrl.autoRoadTagging, isTrue);
+
+      ctrl.toggleWet();
+      expect(ctrl.isWet, isTrue);
+      expect(ctrl.autoWetDetection, isFalse);
     });
   });
 
