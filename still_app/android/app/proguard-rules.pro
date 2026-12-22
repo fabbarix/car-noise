@@ -5,3 +5,7 @@
 -keepclasseswithmembernames class * {
     native <methods>;
 }
+
+# Keep Android Auto Car App Library classes & service
+-keep class androidx.car.app.** { *; }
+-keep class net.wedjaa.car_noise.auto.** { *; }

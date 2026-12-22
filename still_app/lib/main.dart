@@ -4,6 +4,7 @@ import 'models/car_profile.dart';
 import 'screens/compare_screen.dart';
 import 'screens/drive_screen.dart';
 import 'screens/garage_screen.dart';
+import 'services/android_auto_bridge.dart';
 import 'services/drive_sensor_service.dart';
 import 'state/still_store.dart';
 import 'theme/still_theme.dart';
@@ -23,10 +24,15 @@ class StillApp extends StatefulWidget {
 class _StillAppState extends State<StillApp> {
   final StillStore _store = StillStore();
   final DriveSensorController _driveController = DriveSensorController();
+  late final AndroidAutoBridge _autoBridge;
 
   @override
   void initState() {
     super.initState();
+    _autoBridge = AndroidAutoBridge(
+      store: _store,
+      controller: _driveController,
+    )..attach();
     _store.load().then((_) {
       _driveController.setAveragingWindowSeconds(_store.averagingWindowSeconds);
       final activeCar = _store.activeDriveCar;
@@ -42,6 +48,7 @@ class _StillAppState extends State<StillApp> {
 
   @override
   void dispose() {
+    _autoBridge.dispose();
     _driveController.dispose();
     _store.dispose();
     super.dispose();
