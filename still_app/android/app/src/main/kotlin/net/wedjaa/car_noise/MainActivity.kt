@@ -42,6 +42,8 @@ class MainActivity : FlutterActivity() {
                             activeCarName = args["activeCarName"] as? String ?: "No Vehicle",
                             isRecording = args["isRecording"] as? Boolean ?: false,
                             isPaused = args["isPaused"] as? Boolean ?: false,
+                            audioInterrupted = args["audioInterrupted"] as? Boolean ?: false,
+                            statusMessage = args["statusMessage"] as? String,
                             hasReading = args["hasReading"] as? Boolean ?: false,
                             currentDb = (args["currentDb"] as? Number)?.toDouble() ?: 0.0,
                             quietnessIndex = (args["quietnessIndex"] as? Number)?.toInt() ?: 0,

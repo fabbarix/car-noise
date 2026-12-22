@@ -18,6 +18,8 @@ data class AutoTelemetryState(
     val activeCarName: String = "No Vehicle",
     val isRecording: Boolean = false,
     val isPaused: Boolean = false,
+    val audioInterrupted: Boolean = false,
+    val statusMessage: String? = null,
     val hasReading: Boolean = false,
     val currentDb: Double = 0.0,
     val quietnessIndex: Int = 0,
@@ -75,9 +77,11 @@ object CarNoiseAutoBridge {
         }
     }
 
-    fun sendCommand(command: String, arg: String? = null) {
+    fun sendCommand(command: String, arg: String? = null): Boolean {
+        val handler = commandHandler ?: return false
         mainHandler.post {
-            commandHandler?.invoke(command, arg)
+            handler.invoke(command, arg)
         }
+        return true
     }
 }

@@ -55,9 +55,12 @@ class AndroidAutoBridge {
             calibrationDb: store.micCalibrationDb,
             averagingWindowSeconds: store.averagingWindowSeconds,
           );
+        } else if (controller.isEffectivelyPaused) {
+          await controller.resume();
         } else {
-          controller.pause();
+          await controller.pause();
         }
+        await _pushState();
         break;
       case 'saveDrive':
         final car = store.activeDriveCar;
@@ -75,6 +78,7 @@ class AndroidAutoBridge {
             acOn: acOn,
           );
         }
+        await _pushState();
         break;
       case 'selectCar':
         if (arg != null && !controller.isRecording) {
@@ -87,10 +91,12 @@ class AndroidAutoBridge {
               averagingWindowSeconds: store.averagingWindowSeconds,
             );
           }
+          await _pushState();
         }
         break;
       case 'toggleAutoRoad':
         controller.toggleAutoRoadTagging();
+        await _pushState();
         break;
     }
     return null;
@@ -134,6 +140,8 @@ class AndroidAutoBridge {
       'activeCarName': activeCar?.shortName ?? 'No Vehicle',
       'isRecording': controller.isRecording,
       'isPaused': controller.isPaused,
+      'audioInterrupted': controller.audioInterrupted,
+      'statusMessage': controller.statusMessage,
       'hasReading': controller.hasReading,
       'currentDb': controller.currentDb,
       'quietnessIndex': SoundAnchor.quietnessIndex(controller.currentDb),

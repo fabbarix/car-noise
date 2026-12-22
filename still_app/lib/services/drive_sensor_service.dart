@@ -19,6 +19,9 @@ class DriveSensorController extends ChangeNotifier {
 
   bool _isRecording = false;
   bool _isPaused = false;
+  bool _audioInterrupted = false;
+  bool _nativeRecorderStopped = false;
+  bool _expectingStop = false;
   String? _statusMessage;
 
   RoadType _roadType = RoadType.highway;
@@ -53,6 +56,7 @@ class DriveSensorController extends ChangeNotifier {
 
   Timer? _clockTimer;
   StreamSubscription<Uint8List>? _audioSub;
+  StreamSubscription<RecordState>? _recorderStateSub;
   StreamSubscription<Position>? _gpsSub;
   StreamSubscription<UserAccelerometerEvent>? _accelSub;
 
@@ -62,6 +66,8 @@ class DriveSensorController extends ChangeNotifier {
 
   bool get isRecording => _isRecording;
   bool get isPaused => _isPaused;
+  bool get audioInterrupted => _audioInterrupted;
+  bool get isEffectivelyPaused => _isPaused || _audioInterrupted;
   String? get statusMessage => _statusMessage;
   RoadType get roadType => _roadType;
   bool get isWet => _isWet;
@@ -216,12 +222,13 @@ class DriveSensorController extends ChangeNotifier {
     }
     _statusMessage = null;
 
-    if (_isRecording && _isPaused) {
-      _isPaused = false;
-      notifyListeners();
-      return true;
+    if (_isRecording && (_isPaused || _audioInterrupted)) {
+      return await resume();
     }
 
+    _audioInterrupted = false;
+    _nativeRecorderStopped = false;
+    _expectingStop = false;
     _sessionSamples.clear();
     _ribbonHistory.clear();
     _recentSpeedsMph.clear();
@@ -261,7 +268,7 @@ class DriveSensorController extends ChangeNotifier {
 
     _clockTimer?.cancel();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_isRecording && !_isPaused) {
+      if (_isRecording && !isEffectivelyPaused) {
         _elapsedSeconds++;
         notifyListeners();
       }
@@ -271,16 +278,66 @@ class DriveSensorController extends ChangeNotifier {
     return true;
   }
 
-  void pause() {
+  Future<void> pause() async {
     if (!_isRecording) return;
-    _isPaused = !_isPaused;
+    if (_isPaused || _audioInterrupted) {
+      await resume();
+      return;
+    }
+    _isPaused = true;
+    _audioInterrupted = false;
+    _statusMessage = null;
+    try {
+      await _recorder.pause();
+    } catch (_) {
+      // Keep logical pause state even if platform pause fails
+    }
     notifyListeners();
+  }
+
+  Future<bool> resume() async {
+    if (!_isRecording) return false;
+    _isPaused = false;
+    _audioInterrupted = false;
+    _statusMessage = null;
+
+    bool needsRestart = _nativeRecorderStopped;
+    if (!needsRestart) {
+      try {
+        await _recorder.resume();
+        final active = await _recorder.isRecording();
+        if (!active) {
+          needsRestart = true;
+        }
+      } catch (_) {
+        needsRestart = true;
+      }
+    }
+
+    if (needsRestart) {
+      final restarted = await _startAudioCapture();
+      if (!restarted) {
+        _audioInterrupted = true;
+        _nativeRecorderStopped = true;
+        _statusMessage = 'Unable to restart microphone — tap Resume to retry.';
+        notifyListeners();
+        return false;
+      }
+      _nativeRecorderStopped = false;
+    }
+
+    notifyListeners();
+    return true;
   }
 
   List<AcousticSample> stop({bool discard = false}) {
     final captured = List<AcousticSample>.from(_sessionSamples);
+    _expectingStop = true;
     _isRecording = false;
     _isPaused = false;
+    _audioInterrupted = false;
+    _nativeRecorderStopped = false;
+    _statusMessage = null;
     _voiceDetected = false;
     _voiceSubtracted = false;
     _manualVoiceWindows = 0;
@@ -297,6 +354,8 @@ class DriveSensorController extends ChangeNotifier {
 
     _audioSub?.cancel();
     _audioSub = null;
+    _recorderStateSub?.cancel();
+    _recorderStateSub = null;
     _gpsSub?.cancel();
     _gpsSub = null;
     _accelSub?.cancel();
@@ -319,10 +378,16 @@ class DriveSensorController extends ChangeNotifier {
         return false;
       }
 
-      // Location is optional-graceful: if denied, we still record audio at 0 mph
-      final locPerm = await Geolocator.checkPermission();
-      if (locPerm == LocationPermission.denied) {
-        await Geolocator.requestPermission();
+      // Location is optional-graceful: if denied, we still record audio at 0 mph.
+      // Use a short timeout so starting from Android Auto with a locked phone never hangs.
+      try {
+        final locPerm = await Geolocator.checkPermission();
+        if (locPerm == LocationPermission.denied) {
+          await Geolocator.requestPermission()
+              .timeout(const Duration(seconds: 2));
+        }
+      } catch (_) {
+        // Proceed with audio capture even if location permission dialog can't show
       }
 
       // Subscribe to linear acceleration
@@ -368,6 +433,53 @@ class DriveSensorController extends ChangeNotifier {
       await _voiceSubtractor.initialize();
       await _voiceSubtractor.reset();
 
+      return await _startAudioCapture();
+    } catch (e) {
+      _statusMessage = 'Live sensors unavailable on this device ($e).';
+      return false;
+    }
+  }
+
+  Future<bool> _startAudioCapture() async {
+    try {
+      await _audioSub?.cancel();
+      _audioSub = null;
+      await _recorderStateSub?.cancel();
+      _recorderStateSub = null;
+
+      // Monitor native recorder pause/resume/stop events (e.g. Maps announcements, notifications)
+      _recorderStateSub = _recorder.onStateChanged().listen((state) {
+        if (!_isRecording) return;
+        switch (state) {
+          case RecordState.pause:
+            if (!_isPaused && !_audioInterrupted) {
+              _audioInterrupted = true;
+              _statusMessage =
+                  'Paused for announcement — will auto-resume when finished.';
+              notifyListeners();
+            }
+            break;
+          case RecordState.record:
+            if (_audioInterrupted || _nativeRecorderStopped || _isPaused) {
+              _audioInterrupted = false;
+              _nativeRecorderStopped = false;
+              _isPaused = false;
+              _statusMessage = null;
+              notifyListeners();
+            }
+            break;
+          case RecordState.stop:
+            if (!_expectingStop && _isRecording) {
+              _audioInterrupted = true;
+              _nativeRecorderStopped = true;
+              _statusMessage =
+                  'Recording interrupted — tap Resume to continue.';
+              notifyListeners();
+            }
+            break;
+        }
+      });
+
       // Always prefer the phone's built-in microphone (never a car/headset Bluetooth mic,
       // which applies aggressive noise cancellation and distorts cabin dB measurements).
       final builtInMic = await _findBuiltInMic();
@@ -382,63 +494,82 @@ class DriveSensorController extends ChangeNotifier {
         ),
       );
 
-      _audioSub = stream.listen((chunk) {
-        if (!_isRecording || _isPaused) return;
-        // Serialize async Silero VAD v5 inference so frames stay strictly ordered
-        _audioPipeline = _audioPipeline.then((_) async {
-          if (!_isRecording || _isPaused) return;
-          final decisions = await _vad.processPcm16Chunk(chunk);
-          if (!_isRecording || _isPaused) return;
+      _audioSub = stream.listen(
+        (chunk) {
+          if (!_isRecording || isEffectivelyPaused) return;
+          // Serialize async Silero VAD v5 inference so frames stay strictly ordered
+          _audioPipeline = _audioPipeline.then((_) async {
+            if (!_isRecording || isEffectivelyPaused) return;
+            final decisions = await _vad.processPcm16Chunk(chunk);
+            if (!_isRecording || isEffectivelyPaused) return;
 
-          for (final d in decisions) {
-            final speechMask = await _voiceSubtractor.process512Frame(
-              d.pcmBytes,
-              estimateSpeechMask: d.isSpeech,
-            );
-            if (!_isRecording || _isPaused) return;
+            for (final d in decisions) {
+              final speechMask = await _voiceSubtractor.process512Frame(
+                d.pcmBytes,
+                estimateSpeechMask: d.isSpeech,
+              );
+              if (!_isRecording || isEffectivelyPaused) return;
 
-            final results = _dsp.addPcm16Chunk(
-              d.pcmBytes,
-              windowSeconds: _averagingWindowSeconds,
-              calibrationOffsetDb: _calibrationDb,
-              forceVoice: _manualVoiceWindows > 0,
-              voiceOverride: d.isSpeech,
-              speechConfidenceOverride: d.probability,
-              speechMask257: speechMask,
-              speedMph: _currentSpeedMph,
-              gForce: _currentGForce,
-            );
+              final results = _dsp.addPcm16Chunk(
+                d.pcmBytes,
+                windowSeconds: _averagingWindowSeconds,
+                calibrationOffsetDb: _calibrationDb,
+                forceVoice: _manualVoiceWindows > 0,
+                voiceOverride: d.isSpeech,
+                speechConfidenceOverride: d.probability,
+                speechMask257: speechMask,
+                speedMph: _currentSpeedMph,
+                gForce: _currentGForce,
+              );
 
-            final instantVoice = d.isSpeech || _manualVoiceWindows > 0;
-            final instantSubtracted = speechMask != null && _manualVoiceWindows == 0;
-            if (results.isEmpty) {
-              if (instantVoice != _voiceDetected ||
-                  instantSubtracted != _voiceSubtracted) {
-                _voiceDetected = instantVoice;
-                _voiceSubtracted = instantSubtracted;
-                notifyListeners();
+              final instantVoice = d.isSpeech || _manualVoiceWindows > 0;
+              final instantSubtracted =
+                  speechMask != null && _manualVoiceWindows == 0;
+              if (results.isEmpty) {
+                if (instantVoice != _voiceDetected ||
+                    instantSubtracted != _voiceSubtracted) {
+                  _voiceDetected = instantVoice;
+                  _voiceSubtracted = instantSubtracted;
+                  notifyListeners();
+                }
+                continue;
               }
-              continue;
-            }
 
-            final now = DateTime.now();
-            for (final res in results) {
-              _currentDb = res.dbA;
-              _hasReading = true;
-              _breakdown = res.breakdown;
-              _psycho = res.psycho;
-              _wetRoadConfidence = res.wetRoadConfidence;
-              _updateAutoWetState(res.wetRoadConfidence);
-              _voiceDetected = res.isVoiceDetected || instantVoice;
-              _voiceSubtracted = res.voiceSubtracted;
-              if (res.voiceSubtracted) _voiceSubtractedCount++;
-              if (_manualVoiceWindows > 0) _manualVoiceWindows--;
+              final now = DateTime.now();
+              for (final res in results) {
+                _currentDb = res.dbA;
+                _hasReading = true;
+                _breakdown = res.breakdown;
+                _psycho = res.psycho;
+                _wetRoadConfidence = res.wetRoadConfidence;
+                _updateAutoWetState(res.wetRoadConfidence);
+                _voiceDetected = res.isVoiceDetected || instantVoice;
+                _voiceSubtracted = res.voiceSubtracted;
+                if (res.voiceSubtracted) _voiceSubtractedCount++;
+                if (_manualVoiceWindows > 0) _manualVoiceWindows--;
 
-              _recordSample(now, voiceExcluded: res.isVoiceDetected);
+                _recordSample(now, voiceExcluded: res.isVoiceDetected);
+              }
             }
+          });
+        },
+        onError: (_) {
+          if (_isRecording && !_expectingStop) {
+            _audioInterrupted = true;
+            _nativeRecorderStopped = true;
+            _statusMessage = 'Audio stream interrupted — tap Resume to continue.';
+            notifyListeners();
           }
-        });
-      });
+        },
+        onDone: () {
+          if (_isRecording && !_expectingStop) {
+            _audioInterrupted = true;
+            _nativeRecorderStopped = true;
+            _statusMessage = 'Audio stream ended — tap Resume to continue.';
+            notifyListeners();
+          }
+        },
+      );
 
       return true;
     } catch (e) {
@@ -459,6 +590,8 @@ class DriveSensorController extends ChangeNotifier {
       autoGain: false,
       echoCancel: false,
       noiseSuppress: false,
+      audioInterruption: AudioInterruptionMode.pauseResume,
+      audioRouteChange: AudioRouteChangeMode.follow,
       androidConfig: AndroidRecordConfig(
         manageBluetooth: false,
         audioSource: audioSource,

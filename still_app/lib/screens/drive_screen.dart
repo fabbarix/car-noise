@@ -414,7 +414,7 @@ class _DriveScreenState extends State<DriveScreen> {
                 icon: Icon(
                   !ctrl.isRecording
                       ? Icons.fiber_manual_record_rounded
-                      : (ctrl.isPaused
+                      : (ctrl.isEffectivelyPaused
                           ? Icons.play_arrow_rounded
                           : Icons.pause_rounded),
                   size: 18,
@@ -422,7 +422,7 @@ class _DriveScreenState extends State<DriveScreen> {
                 label: Text(
                   !ctrl.isRecording
                       ? 'Start Recording'
-                      : (ctrl.isPaused ? 'Resume' : 'Pause'),
+                      : (ctrl.isEffectivelyPaused ? 'Resume' : 'Pause'),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 style: ElevatedButton.styleFrom(
@@ -497,7 +497,7 @@ class _DriveScreenState extends State<DriveScreen> {
                         height: 8,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: (ctrl.isRecording && !ctrl.isPaused)
+                          color: (ctrl.isRecording && !ctrl.isEffectivelyPaused)
                               ? StillColors.terracotta
                               : StillColors.hairlineStrong,
                         ),
@@ -506,11 +506,13 @@ class _DriveScreenState extends State<DriveScreen> {
                       Text(
                         !ctrl.isRecording
                             ? 'STANDBY'
-                            : (ctrl.isPaused
-                                ? 'PAUSED · ${_formatDuration(ctrl.elapsedSeconds)}'
-                                : 'REC · ${_formatDuration(ctrl.elapsedSeconds)}'),
+                            : (ctrl.audioInterrupted
+                                ? 'INTERRUPTED · ${_formatDuration(ctrl.elapsedSeconds)}'
+                                : (ctrl.isPaused
+                                    ? 'PAUSED · ${_formatDuration(ctrl.elapsedSeconds)}'
+                                    : 'REC · ${_formatDuration(ctrl.elapsedSeconds)}')),
                         style: StillTheme.eyebrow(
-                          color: (ctrl.isRecording && !ctrl.isPaused)
+                          color: (ctrl.isRecording && !ctrl.isEffectivelyPaused)
                               ? StillColors.terracotta
                               : StillColors.inkMuted,
                         ),

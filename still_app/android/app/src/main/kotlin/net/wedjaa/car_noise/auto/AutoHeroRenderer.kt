@@ -30,24 +30,25 @@ object AutoHeroRenderer {
 
         // Status dot & label
         val recDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (state.isRecording && !state.isPaused) {
-                Color.parseColor("#D96B47")
-            } else {
-                Color.parseColor("#8F949E")
+            color = when {
+                state.isRecording && state.audioInterrupted -> Color.parseColor("#E6C77A")
+                state.isRecording && !state.isPaused -> Color.parseColor("#D96B47")
+                else -> Color.parseColor("#8F949E")
             }
         }
         c.drawCircle(38f, 38f, 8f, recDotPaint)
 
         val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (state.isRecording && !state.isPaused) {
-                Color.parseColor("#D96B47")
-            } else {
-                Color.parseColor("#A6A39B")
+            color = when {
+                state.isRecording && state.audioInterrupted -> Color.parseColor("#E6C77A")
+                state.isRecording && !state.isPaused -> Color.parseColor("#D96B47")
+                else -> Color.parseColor("#A6A39B")
             }
             textSize = 20f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
         val statusText = when {
+            state.isRecording && state.audioInterrupted -> "INTERRUPTED · ${state.elapsedFormatted}"
             state.isRecording && !state.isPaused -> "REC · ${state.elapsedFormatted}"
             state.isRecording && state.isPaused -> "PAUSED · ${state.elapsedFormatted}"
             else -> "STANDBY · PHONE MIC"

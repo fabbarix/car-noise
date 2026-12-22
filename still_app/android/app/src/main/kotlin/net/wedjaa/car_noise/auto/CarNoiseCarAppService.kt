@@ -2,8 +2,11 @@ package net.wedjaa.car_noise.auto
 
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.os.Handler
+import android.os.Looper
 import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
+import androidx.car.app.CarToast
 import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.model.Action
@@ -45,13 +48,40 @@ class CarNoiseSession : Session() {
  * (including dedicated Psychoacoustics row), right-side hero card bitmap, and Start/Pause + Save actions.
  */
 class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycleObserver {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var lastInvalidateMs = 0L
+    private var lastControlSignature: String? = null
+    private var pendingInvalidate: Runnable? = null
+
+    private fun controlSignature(s: AutoTelemetryState): String =
+        "${s.engineConnected}|${s.activeCarId}|${s.isRecording}|${s.isPaused}|${s.audioInterrupted}|${s.autoRoad}|${s.hasReading}|${s.statusMessage}"
 
     private val bridgeListener: () -> Unit = {
+        val s = CarNoiseAutoBridge.state
+        val sig = controlSignature(s)
         val now = System.currentTimeMillis()
-        if (now - lastInvalidateMs >= 850L) {
+        if (sig != lastControlSignature) {
+            // Control/mode state changed (Start, Pause, Resume, Save, Interruption) -> update immediately
+            pendingInvalidate?.let { mainHandler.removeCallbacks(it) }
+            pendingInvalidate = null
+            lastControlSignature = sig
             lastInvalidateMs = now
             invalidate()
+        } else if (now - lastInvalidateMs >= 850L) {
+            pendingInvalidate?.let { mainHandler.removeCallbacks(it) }
+            pendingInvalidate = null
+            lastInvalidateMs = now
+            invalidate()
+        } else if (pendingInvalidate == null) {
+            val delayMs = (850L - (now - lastInvalidateMs)).coerceAtLeast(50L)
+            val runnable = Runnable {
+                pendingInvalidate = null
+                lastInvalidateMs = System.currentTimeMillis()
+                lastControlSignature = controlSignature(CarNoiseAutoBridge.state)
+                invalidate()
+            }
+            pendingInvalidate = runnable
+            mainHandler.postDelayed(runnable, delayMs)
         }
     }
 
@@ -61,31 +91,43 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
 
     override fun onStart(owner: LifecycleOwner) {
         CarNoiseAutoBridge.addListener(bridgeListener)
+        lastControlSignature = controlSignature(CarNoiseAutoBridge.state)
         invalidate()
     }
 
     override fun onStop(owner: LifecycleOwner) {
         CarNoiseAutoBridge.removeListener(bridgeListener)
+        pendingInvalidate?.let { mainHandler.removeCallbacks(it) }
+        pendingInvalidate = null
     }
 
     override fun onGetTemplate(): Template {
         val s = CarNoiseAutoBridge.state
+        lastControlSignature = controlSignature(s)
         val paneBuilder = Pane.Builder()
 
-        // Row 1: Cabin dB(A), Speed, Road (Auto/Manual), Wet/Dry
-        val dbHeadline = if (s.hasReading) {
-            String.format(Locale.US, "%.1f dB(A) · IDX %d", s.currentDb, s.quietnessIndex)
-        } else if (!s.engineConnected) {
-            "Open Car Noise on phone"
-        } else {
-            "Standby · ${s.activeCarName}"
+        // Row 1: Cabin dB(A) or Interruption / Standby status
+        val dbHeadline = when {
+            s.isRecording && s.audioInterrupted -> "Paused · Announcement"
+            s.isRecording && s.isPaused -> "Paused · ${s.elapsedFormatted}"
+            s.hasReading -> String.format(Locale.US, "%.1f dB(A) · IDX %d", s.currentDb, s.quietnessIndex)
+            !s.engineConnected -> "Open Car Noise on phone"
+            else -> "Standby · ${s.activeCarName}"
         }
         val roadTag = if (s.autoRoad) "${s.roadLabel} (Auto)" else s.roadLabel
         val wetTag = if (s.isWet) "Wet" else "Dry"
+        val row1Subtext = when {
+            s.isRecording && s.audioInterrupted ->
+                "Auto-resumes when done · or tap Resume"
+            !s.isRecording && !s.statusMessage.isNullOrBlank() ->
+                s.statusMessage
+            else ->
+                "${s.speedDisplay} · $roadTag · $wetTag · ${s.elapsedFormatted}"
+        }
         paneBuilder.addRow(
             Row.Builder()
                 .setTitle(dbHeadline)
-                .addText("${s.speedDisplay} · $roadTag · $wetTag · ${s.elapsedFormatted}")
+                .addText(row1Subtext)
                 .build()
         )
 
@@ -138,9 +180,10 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
         }
 
         // Primary Action 1: Start / Pause / Resume
+        val effectivelyPaused = s.isPaused || s.audioInterrupted
         val primaryLabel = when {
             !s.isRecording -> "Start"
-            s.isPaused -> "Resume"
+            effectivelyPaused -> "Resume"
             else -> "Pause"
         }
         paneBuilder.addAction(
@@ -148,8 +191,13 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
                 .setTitle(primaryLabel)
                 .setBackgroundColor(CarColor.PRIMARY)
                 .setOnClickListener {
-                    CarNoiseAutoBridge.sendCommand("toggleRecordPause")
-                    invalidate()
+                    if (!CarNoiseAutoBridge.sendCommand("toggleRecordPause")) {
+                        CarToast.makeText(
+                            carContext,
+                            "Open Car Noise on phone first",
+                            CarToast.LENGTH_SHORT,
+                        ).show()
+                    }
                 }
                 .build()
         )
@@ -160,8 +208,19 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
                 Action.Builder()
                     .setTitle("Save Drive")
                     .setOnClickListener {
-                        CarNoiseAutoBridge.sendCommand("saveDrive")
-                        invalidate()
+                        if (CarNoiseAutoBridge.sendCommand("saveDrive")) {
+                            CarToast.makeText(
+                                carContext,
+                                "Drive saved",
+                                CarToast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            CarToast.makeText(
+                                carContext,
+                                "Open Car Noise on phone first",
+                                CarToast.LENGTH_SHORT,
+                            ).show()
+                        }
                     }
                     .build()
             )
@@ -170,8 +229,13 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
                 Action.Builder()
                     .setTitle(if (s.autoRoad) "Road: Auto" else "Road: Manual")
                     .setOnClickListener {
-                        CarNoiseAutoBridge.sendCommand("toggleAutoRoad")
-                        invalidate()
+                        if (!CarNoiseAutoBridge.sendCommand("toggleAutoRoad")) {
+                            CarToast.makeText(
+                                carContext,
+                                "Open Car Noise on phone first",
+                                CarToast.LENGTH_SHORT,
+                            ).show()
+                        }
                     }
                     .build()
             )
