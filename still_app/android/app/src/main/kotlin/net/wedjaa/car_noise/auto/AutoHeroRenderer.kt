@@ -94,7 +94,7 @@ object AutoHeroRenderer {
         val bars = listOf(
             Triple("Tire", state.tirePct, "#558ED1"),
             Triple("Wind", state.windPct, "#56A387"),
-            Triple("Eng", state.enginePct, "#E27450"),
+            Triple(if (state.isEv) "Mtr" else "Eng", state.enginePct, "#E27450"),
         )
         var by = 486f
         val barLeft = 184f

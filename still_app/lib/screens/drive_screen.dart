@@ -883,7 +883,9 @@ class _DriveScreenState extends State<DriveScreen> {
               ),
               const SizedBox(height: 6),
               _MiniBandBar(
-                label: 'Engine / Drive (Tonal + Load)',
+                label: car.isEv
+                    ? 'EV Motor (Whine + Load)'
+                    : 'Engine / Drive (Tonal + Load)',
                 pct: b.enginePct,
                 color: StillColors.terracotta,
               ),

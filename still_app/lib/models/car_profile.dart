@@ -400,6 +400,9 @@ class CarProfile {
   Color get accentColor => Color(accentValue);
   String get fullName => '$year $makeModel';
   bool get hasRecordedData => recordedBuckets.isNotEmpty;
+  bool get isEv => powertrain.toUpperCase() == 'EV';
+  bool get isHybrid => powertrain.toUpperCase() == 'HYBRID';
+  String get powertrainNoiseLabel => isEv ? 'EV Motor' : 'Engine';
 
   static String bucketKey(RoadType road, double speedMph, AccelState accel) {
     final bin = (speedMph / 15.0).round() * 15;
@@ -545,18 +548,23 @@ class CarProfile {
   }
 
   CarProfile copyWith({
+    int? year,
+    String? makeModel,
+    String? shortName,
+    String? powertrain,
+    String? editorialNote,
     Set<RoadType>? recordedRoads,
     int? sessionCount,
     Map<String, RecordedBucket>? recordedBuckets,
   }) {
     return CarProfile(
       id: id,
-      year: year,
-      makeModel: makeModel,
-      shortName: shortName,
-      powertrain: powertrain,
+      year: year ?? this.year,
+      makeModel: makeModel ?? this.makeModel,
+      shortName: shortName ?? this.shortName,
+      powertrain: powertrain ?? this.powertrain,
       accentValue: accentValue,
-      editorialNote: editorialNote,
+      editorialNote: editorialNote ?? this.editorialNote,
       idleDb: idleDb,
       city30Db: city30Db,
       highway70Db: highway70Db,

@@ -40,6 +40,7 @@ class MainActivity : FlutterActivity() {
                             engineConnected = true,
                             activeCarId = args["activeCarId"] as? String,
                             activeCarName = args["activeCarName"] as? String ?: "No Vehicle",
+                            isEv = args["isEv"] as? Boolean ?: false,
                             isRecording = args["isRecording"] as? Boolean ?: false,
                             isPaused = args["isPaused"] as? Boolean ?: false,
                             audioInterrupted = args["audioInterrupted"] as? Boolean ?: false,

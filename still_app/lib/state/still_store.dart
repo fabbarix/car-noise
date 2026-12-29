@@ -221,6 +221,31 @@ class StillStore extends ChangeNotifier {
     return car;
   }
 
+  Future<void> updateCar({
+    required String carId,
+    int? year,
+    String? makeModel,
+    String? powertrain,
+    String? notes,
+  }) async {
+    final idx = _cars.indexWhere((c) => c.id == carId);
+    if (idx == -1) return;
+    final current = _cars[idx];
+    final nextModel = (makeModel ?? current.makeModel).trim();
+    final nextShort =
+        nextModel.length > 18 ? nextModel.substring(0, 18).trim() : nextModel;
+    _cars = List<CarProfile>.from(_cars);
+    _cars[idx] = current.copyWith(
+      year: year ?? current.year,
+      makeModel: nextModel,
+      shortName: nextShort,
+      powertrain: powertrain ?? current.powertrain,
+      editorialNote: notes != null ? notes.trim() : current.editorialNote,
+    );
+    notifyListeners();
+    await _persist();
+  }
+
   Future<void> removeCar(String carId) async {
     _cars = _cars.where((c) => c.id != carId).toList();
     _sessions = _sessions.where((s) => s.carId != carId).toList();

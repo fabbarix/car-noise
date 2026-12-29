@@ -33,21 +33,27 @@ class _StillAppState extends State<StillApp> {
       store: _store,
       controller: _driveController,
     )..attach();
+    _store.addListener(_syncActiveCarToController);
     _store.load().then((_) {
       _driveController.setAveragingWindowSeconds(_store.averagingWindowSeconds);
-      final activeCar = _store.activeDriveCar;
-      if (activeCar != null) {
-        _driveController.syncCar(
-          activeCar,
-          calibrationDb: _store.micCalibrationDb,
-          averagingWindowSeconds: _store.averagingWindowSeconds,
-        );
-      }
+      _syncActiveCarToController();
     });
+  }
+
+  void _syncActiveCarToController() {
+    final activeCar = _store.activeDriveCar;
+    if (activeCar != null) {
+      _driveController.syncCar(
+        activeCar,
+        calibrationDb: _store.micCalibrationDb,
+        averagingWindowSeconds: _store.averagingWindowSeconds,
+      );
+    }
   }
 
   @override
   void dispose() {
+    _store.removeListener(_syncActiveCarToController);
     _autoBridge.dispose();
     _driveController.dispose();
     _store.dispose();

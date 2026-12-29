@@ -132,10 +132,11 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
         )
 
         // Row 2: Frequency Mix + Voice Subtraction status
+        val driveLabel = if (s.isEv) "Motor" else "Engine"
         val mixTitle = if (s.hasReading) {
-            "Tire ${s.tirePct}% · Wind ${s.windPct}% · Engine ${s.enginePct}%"
+            "Tire ${s.tirePct}% · Wind ${s.windPct}% · $driveLabel ${s.enginePct}%"
         } else {
-            "Tire --% · Wind --% · Engine --%"
+            "Tire --% · Wind --% · $driveLabel --%"
         }
         val voiceLine = when {
             s.voiceDetected && s.voiceSubtracted -> "Voice Subtraction active · AVG ${s.averagingSeconds}s"

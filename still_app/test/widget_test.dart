@@ -230,6 +230,98 @@ void main() {
       );
       expect(dryRes.first.isWetRoadLikely, isFalse);
     });
+
+    test('assigns 0% tire at 0 mph idle and differentiates EV vs ICE powertrains', () {
+      final dsp = AcousticDsp();
+      final rng = math.Random(7);
+
+      // 1) Low-frequency broadband + 80 Hz rumble at 0 mph (parked ICE): Tire must be 0%
+      final idleBytes = Uint8List(AcousticDsp.sampleRate * 2);
+      final bdIdle = ByteData.sublistView(idleBytes);
+      for (int i = 0; i < AcousticDsp.sampleRate; i++) {
+        final t = i / AcousticDsp.sampleRate;
+        final s = (math.sin(2 * math.pi * 80 * t) * 4000 +
+                (rng.nextDouble() * 2 - 1) * 1500)
+            .round();
+        bdIdle.setInt16(i * 2, s, Endian.little);
+      }
+      final idleIce = dsp.addPcm16Chunk(
+        idleBytes,
+        windowSeconds: 1,
+        voiceOverride: false,
+        speedMph: 0.0,
+        isEv: false,
+      );
+      expect(idleIce.length, 1);
+      expect(idleIce.first.breakdown.tireRoadPct, equals(0.0));
+      expect(idleIce.first.breakdown.enginePct, greaterThan(85.0));
+
+      // 2) Same low-frequency broadband rumble at 45 mph: EV attributes less to Motor & more to Tire than ICE
+      dsp.reset();
+      final roadBytes = Uint8List(AcousticDsp.sampleRate * 2);
+      final bdRoad = ByteData.sublistView(roadBytes);
+      double lp = 0.0;
+      for (int i = 0; i < AcousticDsp.sampleRate; i++) {
+        // Simple low-pass filtered broadband noise (~200-400 Hz road rumble)
+        lp = lp * 0.88 + (rng.nextDouble() * 2 - 1) * 8000 * 0.12;
+        bdRoad.setInt16(i * 2, lp.round().clamp(-32000, 32000), Endian.little);
+      }
+      final movingIce = dsp.addPcm16Chunk(
+        roadBytes,
+        windowSeconds: 1,
+        voiceOverride: false,
+        speedMph: 45.0,
+        isEv: false,
+      );
+      dsp.reset();
+      final movingEv = dsp.addPcm16Chunk(
+        roadBytes,
+        windowSeconds: 1,
+        voiceOverride: false,
+        speedMph: 45.0,
+        isEv: true,
+      );
+      expect(movingEv.first.breakdown.tireRoadPct,
+          greaterThan(movingIce.first.breakdown.tireRoadPct));
+      expect(movingEv.first.breakdown.enginePct,
+          lessThan(movingIce.first.breakdown.enginePct));
+
+      // 3) High-frequency tonal EV motor whine (2.5 kHz sine) at 45 mph -> EV detects Motor whine
+      dsp.reset();
+      final whineBytes = Uint8List(AcousticDsp.sampleRate * 2);
+      final bdWhine = ByteData.sublistView(whineBytes);
+      for (int i = 0; i < AcousticDsp.sampleRate; i++) {
+        final t = i / AcousticDsp.sampleRate;
+        final s = (math.sin(2 * math.pi * 2500 * t) * 5000).round();
+        bdWhine.setInt16(i * 2, s, Endian.little);
+      }
+      final evWhine = dsp.addPcm16Chunk(
+        whineBytes,
+        windowSeconds: 1,
+        voiceOverride: false,
+        speedMph: 45.0,
+        gForce: 0.2,
+        isEv: true,
+      );
+      expect(evWhine.first.breakdown.enginePct, greaterThan(50.0));
+
+      // 4) Broadband wind hiss at 70 mph -> Wind share is substantial (> 35%)
+      dsp.reset();
+      final windBytes = Uint8List(AcousticDsp.sampleRate * 2);
+      final bdWind = ByteData.sublistView(windBytes);
+      for (int i = 0; i < AcousticDsp.sampleRate; i++) {
+        bdWind.setInt16(
+            i * 2, ((rng.nextDouble() * 2 - 1) * 5000).round(), Endian.little);
+      }
+      final hwyWind = dsp.addPcm16Chunk(
+        windBytes,
+        windowSeconds: 1,
+        voiceOverride: false,
+        speedMph: 70.0,
+        isEv: false,
+      );
+      expect(hwyWind.first.breakdown.windPct, greaterThan(35.0));
+    });
   });
 
   group('DriveSensorController auto road & wet tagging', () {

@@ -50,13 +50,20 @@ class _FrameEnergy {
 }
 
 /// Pure-Dart on-device acoustic analyzer for 16 kHz mono 16-bit PCM frames.
-/// Computes A-weighted dB(A), 3-band spectral mix (Tire/Road, Engine, Wind),
-/// and speech/voice activity detection (VAD) to exclude people speaking.
-/// Supports true RMS/energy integration across configurable 1s, 3s, or 5s windows.
+/// Computes A-weighted dB(A), physics- and literature-informed 3-source spectral mix
+/// (Tire/Road, Engine or EV Motor, Wind/Aero), psychoacoustic comfort metrics,
+/// and speech/voice activity detection (VAD) across configurable 1s, 3s, or 5s windows.
+///
+/// Uses 1024-sample (64 ms, 15.625 Hz/bin) overlapping Hann-windowed FFTs with a
+/// 9-bin local median tonal-vs-broadband separator, IEC 61672 A-weighted perceptual
+/// band attribution, operating-state speed/load conditioning (arXiv:2610.32310),
+/// and distinct EV vs ICE powertrain acoustic models.
 class AcousticDsp {
   static const int sampleRate = 16000;
-  static const int fftSize = 256;
+  static const int fftSize = 1024;
+  static const int hopSize = 512;
   static const int _frameBytes = fftSize * 2;
+  static const int _hopBytes = hopSize * 2;
 
   // Rolling baseline for speech modulation detection
   double _rollingMidEnergy = 1e-6;
@@ -122,10 +129,10 @@ class AcousticDsp {
     _maxSpeechConfidence = 0.0;
   }
 
-  /// Number of 256-sample frames (~16 ms each) that span [windowSeconds].
+  /// Number of 512-sample (32 ms) overlapping hops that span [windowSeconds].
   static int framesForWindow(int windowSeconds) {
     final clamped = windowSeconds.clamp(1, 10);
-    return math.max(1, (clamped * sampleRate) ~/ fftSize);
+    return math.max(1, (clamped * sampleRate - fftSize) ~/ hopSize + 1);
   }
 
   /// Feeds raw PCM16 little-endian audio bytes into the continuous window integrator.
@@ -147,6 +154,8 @@ class AcousticDsp {
     Float32List? speechMask257,
     double? speedMph,
     double gForce = 0.0,
+    bool isEv = false,
+    bool isHybrid = false,
   }) {
     if (chunk.isEmpty) return const [];
 
@@ -170,8 +179,10 @@ class AcousticDsp {
         offset,
         calibrationOffsetDb: calibrationOffsetDb,
         speechMask257: speechMask257,
+        isEv: isEv,
+        isHybrid: isHybrid,
       );
-      offset += _frameBytes;
+      offset += _hopBytes;
 
       final bool subtracted = speechMask257 != null && !forceVoice;
       final bool frameVoice = forceVoice || (voiceOverride ?? frame.isVoiceDetected);
@@ -260,6 +271,8 @@ class AcousticDsp {
             voiceSubtracted: hadSubtraction,
             speedMph: speedMph,
             gForce: gForce,
+            isEv: isEv,
+            isHybrid: isHybrid,
           ),
         );
 
@@ -298,9 +311,12 @@ class AcousticDsp {
     Uint8List bytes, {
     double calibrationOffsetDb = 0.0,
     double? speedMph,
+    double gForce = 0.0,
+    bool isEv = false,
+    bool isHybrid = false,
   }) {
     final sampleCount = bytes.length ~/ 2;
-    if (sampleCount < fftSize) {
+    if (sampleCount < 256) {
       return const DspFrameResult(
         dbA: 42.0,
         breakdown: FrequencyBreakdown(tireRoadPct: 45, enginePct: 30, windPct: 25),
@@ -309,11 +325,30 @@ class AcousticDsp {
       );
     }
 
-    final byteOffset = (sampleCount - fftSize) * 2;
+    Uint8List frameBytes;
+    int byteOffset;
+    if (sampleCount >= fftSize) {
+      frameBytes = bytes;
+      byteOffset = (sampleCount - fftSize) * 2;
+    } else {
+      // Repeat short test buffers cleanly to fill 1024 samples without altering RMS energy
+      frameBytes = Uint8List(_frameBytes);
+      final srcLen = sampleCount * 2;
+      int dst = 0;
+      while (dst < _frameBytes) {
+        final copyLen = math.min(srcLen, _frameBytes - dst);
+        frameBytes.setRange(dst, dst + copyLen, bytes, 0);
+        dst += copyLen;
+      }
+      byteOffset = 0;
+    }
+
     final frame = _analyzeSingleFrame(
-      bytes,
+      frameBytes,
       byteOffset,
       calibrationOffsetDb: calibrationOffsetDb,
+      isEv: isEv,
+      isHybrid: isHybrid,
     );
     return _buildResult(
       aWeightedPower: frame.aWeightedPower,
@@ -328,6 +363,9 @@ class AcousticDsp {
       isVoiceDetected: frame.isVoiceDetected,
       speechConfidence: frame.speechConfidence,
       speedMph: speedMph,
+      gForce: gForce,
+      isEv: isEv,
+      isHybrid: isHybrid,
     );
   }
 
@@ -336,6 +374,8 @@ class AcousticDsp {
     int byteOffset, {
     double calibrationOffsetDb = 0.0,
     Float32List? speechMask257,
+    bool isEv = false,
+    bool isHybrid = false,
   }) {
     final byteData = ByteData.sublistView(bytes, byteOffset, byteOffset + _frameBytes);
     final re = Float64List(fftSize);
@@ -350,34 +390,37 @@ class AcousticDsp {
 
     _fftInPlace(re, im);
 
-    // Frequency resolution: 16000 / 256 = 62.5 Hz per bin
+    // Frequency resolution: 16000 / 1024 = 15.625 Hz per bin (resolves ICE firing orders & EV whine)
     const double binHz = sampleRate / fftSize;
     final half = fftSize ~/ 2;
     // Hann window mean-square energy gain is 3/8 (0.375); factor of 2.0 accounts
     // for the one-sided spectrum (positive + negative frequencies) per Parseval's theorem.
     const double oneSidedHannNorm = 2.0 / (fftSize * fftSize * 0.375);
 
-    // Pass 1: compute per-bin power (applying neural speech mask if present)
+    // Pass 1: compute per-bin unweighted and A-weighted power (applying DTLN speech mask if present)
     final magSqBins = Float64List(half);
+    final aPowerBins = Float64List(half);
     for (int k = 1; k < half; k++) {
       double magSq = (re[k] * re[k] + im[k] * im[k]) * oneSidedHannNorm;
       if (speechMask257 != null) {
-        final maskIdx = k * 2;
-        if (maskIdx < speechMask257.length) {
-          final cabinGain = 1.0 - speechMask257[maskIdx].clamp(0.0, 0.95);
-          magSq *= cabinGain * cabinGain;
-        }
+        // Map 512 bins (1024-pt FFT) onto 257-bin DTLN mask (512-pt FFT)
+        final maskIdx = (k ~/ 2).clamp(0, speechMask257.length - 1);
+        final cabinGain = 1.0 - speechMask257[maskIdx].clamp(0.0, 0.95);
+        magSq *= cabinGain * cabinGain;
       }
       magSqBins[k] = magSq;
+      final aWeightLinear = _aWeightGainLinear(k * binHz);
+      aPowerBins[k] = magSq * aWeightLinear * aWeightLinear;
     }
 
-    // Pass 2: separate narrowband tonal peaks (engine orders / EV whine) from
-    // broadband noise floor (tire/road & aero wind) via a 5-bin local median filter,
-    // and compute Zwicker-inspired sharpness & DIN-inspired tonality.
+    // Pass 2: separate narrowband tonal peaks (ICE firing orders / EV motor & inverter whine)
+    // from broadband noise floor (tire/road & aero wind) via a 9-bin (±62.5 Hz) local median filter.
+    // Source attribution uses A-weighted perceptual power (aPowerBins) so low-frequency
+    // unweighted bass doesn't swamp audible wind/motor components.
     double aWeightedPower = 0.0;
-    double tireEnergy = 1e-9; // Broadband low-to-mid road & tire cavity (60–1200 Hz)
-    double engineEnergy = 1e-9; // Tonal harmonics (60–2500 Hz) + mid powertrain
-    double windEnergy = 1e-9; // Broadband aero turbulence (1200–8000 Hz)
+    double tireEnergy = 1e-12;
+    double engineEnergy = 1e-12;
+    double windEnergy = 1e-12;
 
     double tonalSum = 0.0;
     double tonalBandTotal = 1e-12;
@@ -397,55 +440,90 @@ class AcousticDsp {
     double logSprayMagSum = 0.0;
     int sprayBins = 0;
 
-    final scratch7 = Float64List(7);
+    final scratch9 = Float64List(9);
 
     for (int k = 1; k < half; k++) {
       final freq = k * binHz;
       final magSq = magSqBins[k];
+      final aBinPower = aPowerBins[k];
       totalEnergy += magSq;
-
-      final aWeightLinear = _aWeightGainLinear(freq);
-      final aBinPower = magSq * aWeightLinear * aWeightLinear;
       aWeightedPower += aBinPower;
 
-      // 7-bin local median spectral floor (wide enough to clear the 3-bin Hann main lobe)
+      // 9-bin local median spectral floor (±62.5 Hz at 15.625 Hz/bin, clears Hann main lobe)
       int count = 0;
-      for (int d = -3; d <= 3; d++) {
+      for (int d = -4; d <= 4; d++) {
         final idx = (k + d).clamp(1, half - 1);
-        scratch7[count++] = magSqBins[idx];
+        scratch9[count++] = aPowerBins[idx];
       }
-      // Insertion sort 7 elements (fast, zero allocation)
-      for (int i = 1; i < 7; i++) {
-        final key = scratch7[i];
+      for (int i = 1; i < 9; i++) {
+        final key = scratch9[i];
         int j = i - 1;
-        while (j >= 0 && scratch7[j] > key) {
-          scratch7[j + 1] = scratch7[j];
+        while (j >= 0 && scratch9[j] > key) {
+          scratch9[j + 1] = scratch9[j];
           j--;
         }
-        scratch7[j + 1] = key;
+        scratch9[j + 1] = key;
       }
-      final medianFloor = scratch7[3];
-      final broadband = math.min(magSq, medianFloor * 1.4);
-      final tonal = math.max(0.0, magSq - broadband);
+      final medianAFloor = scratch9[4];
+      final broadbandA = math.min(aBinPower, medianAFloor * 1.6);
+      final tonalA = math.max(0.0, aBinPower - broadbandA);
 
-      // Physical source attribution
-      if (freq < 400) {
-        tireEnergy += broadband;
-        engineEnergy += tonal;
-      } else if (freq < 1200) {
-        tireEnergy += broadband * 0.65;
-        engineEnergy += tonal + broadband * 0.35;
-      } else if (freq < 2500) {
-        engineEnergy += tonal;
-        windEnergy += broadband;
+      // Unweighted broadband ratio for wet-spray flatness check
+      final broadbandFraction = aBinPower > 1e-15 ? (broadbandA / aBinPower) : 1.0;
+      final broadbandRaw = magSq * broadbandFraction;
+
+      // Physical A-weighted source attribution (distinct EV vs ICE/Hybrid models)
+      if (isEv) {
+        // EV: No ICE combustion/exhaust rumble.
+        // - 30–450 Hz broadband = Tire/Road (incl. 180–260 Hz tire cavity resonance)
+        // - 450–6000 Hz narrowband tonal peaks = EV Motor / Inverter PWM / Gear whine
+        // - 450–1200 Hz broadband = Tire tread & air-pumping (75%) + early Wind (25%)
+        // - 1200–8000 Hz broadband = Wind aero turbulence (75%) + high-freq Tire/spray (25%)
+        if (freq < 450) {
+          tireEnergy += broadbandA + tonalA * 0.65;
+          engineEnergy += tonalA * 0.35; // Low-freq e-drive torque/mount order
+        } else if (freq < 1200) {
+          tireEnergy += broadbandA * 0.72;
+          windEnergy += broadbandA * 0.28;
+          engineEnergy += tonalA; // EV gear-mesh / motor whine harmonics
+        } else if (freq < 6000) {
+          engineEnergy += tonalA; // High-freq EV inverter PWM & stator whine
+          tireEnergy += broadbandA * 0.22;
+          windEnergy += broadbandA * 0.78;
+        } else {
+          windEnergy += broadbandA * 0.85;
+          tireEnergy += broadbandA * 0.15;
+          engineEnergy += tonalA * 0.80;
+        }
       } else {
-        windEnergy += magSq;
+        // ICE / Turbo / Hybrid:
+        // - 30–220 Hz: Tonal firing orders -> Engine; broadband -> Engine rumble + Tire boom
+        // - 220–900 Hz: Tire cavity (200-260 Hz) & tread roar dominate broadband; tonal -> Engine
+        // - 900–2200 Hz: Broadband splits Tire air-pumping (~45%) & Wind (~55%); tonal -> Engine
+        // - 2200–8000 Hz: Broadband -> Wind aero (~80%) + Tire micro-texture (~20%)
+        final lowEngineShare = isHybrid ? 0.28 : 0.42;
+        if (freq < 220) {
+          engineEnergy += tonalA + broadbandA * lowEngineShare;
+          tireEnergy += broadbandA * (1.0 - lowEngineShare);
+        } else if (freq < 900) {
+          engineEnergy += tonalA + broadbandA * (isHybrid ? 0.12 : 0.20);
+          tireEnergy += broadbandA * (isHybrid ? 0.78 : 0.70);
+          windEnergy += broadbandA * 0.10;
+        } else if (freq < 2200) {
+          engineEnergy += tonalA * 0.85;
+          tireEnergy += broadbandA * 0.42;
+          windEnergy += broadbandA * 0.58 + tonalA * 0.15;
+        } else {
+          windEnergy += broadbandA * 0.82 + tonalA * 0.35;
+          tireEnergy += broadbandA * 0.18;
+          engineEnergy += tonalA * 0.65;
+        }
       }
 
-      // Tonality ratio across 120–4000 Hz (catches EV inverter whine & engine drone)
-      if (freq >= 120 && freq <= 4000) {
-        tonalSum += tonal;
-        tonalBandTotal += magSq;
+      // Tonality ratio across 120–5000 Hz (catches EV inverter whine & ICE engine drone)
+      if (freq >= 120 && freq <= 5000) {
+        tonalSum += tonalA;
+        tonalBandTotal += aBinPower;
       }
 
       // Zwicker / von Bismarck Bark-weighted sharpness proxy
@@ -456,9 +534,9 @@ class AcousticDsp {
       sharpnessDen += loudnessProxy;
 
       if (freq >= 120 && freq <= 800) {
-        lowRoadBroadbandEnergy += broadband;
+        lowRoadBroadbandEnergy += broadbandRaw;
       } else if (freq >= 2000 && freq <= 7000) {
-        sprayBroadbandEnergy += broadband;
+        sprayBroadbandEnergy += broadbandRaw;
         sprayRawEnergy += magSq;
         logSprayMagSum += math.log(math.max(magSq, 1e-12));
         sprayBins++;
@@ -544,6 +622,8 @@ class AcousticDsp {
     bool voiceSubtracted = false,
     double? speedMph,
     double gForce = 0.0,
+    bool isEv = false,
+    bool isHybrid = false,
   }) {
     // Convert A-weighted RMS power to approximate dB(A) SPL
     // Typical smartphone mic: 0 dBFS ≈ 96–100 dB SPL
@@ -551,36 +631,55 @@ class AcousticDsp {
     final dbFs = 20.0 * (math.log(aRms) / math.ln10);
     final dbA = (dbFs + 98.0 + calibrationOffsetDb).clamp(32.0, 105.0);
 
-    // Operating-state conditioning (arXiv:2610.32310):
-    // When GPS speed is known, tire/road scales with rolling speed, wind ramps
-    // aerodynamically above ~15-45 mph, and powertrain scales with accel load.
-    double tireWeight = 0.78;
-    double engineWeight = 1.05;
+    // Operating-state physics conditioning (arXiv:2610.32310 + acoustic scaling laws):
+    // - At 0 mph (parked/idle): Tire rolling noise is physically 0; aero wind is ~0.
+    // - Tire/Road scales ~v^1.5 in RMS amplitude (v^3 in intensity) from 1.5 -> 35 mph.
+    // - Wind (aero) is negligible below 20 mph and ramps steeply (~v^2.5) from 20 -> 75 mph.
+    // - Powertrain scales with accel load (gForce); EVs have no ICE idle rumble and
+    //   depend primarily on tonal motor/inverter whine + torque load.
+    double tireWeight = 1.0;
+    double engineWeight = isEv ? 0.85 : (isHybrid ? 0.95 : 1.15);
     double windWeight = 1.15;
+
     if (speedMph != null) {
-      final rollingFactor = speedMph <= 2.0
-          ? 0.12
-          : (0.12 + 0.88 * (speedMph / 25.0).clamp(0.0, 1.0));
-      final aeroFactor = speedMph <= 15.0
-          ? 0.15
-          : (0.15 +
-              0.85 * math.pow(((speedMph - 15.0) / 55.0).clamp(0.0, 1.0), 1.6));
-      final loadFactor = 1.0 + gForce.clamp(0.0, 0.5) * 1.6;
-      tireWeight *= rollingFactor;
-      engineWeight *= loadFactor;
-      windWeight *= aeroFactor;
+      if (speedMph < 1.5) {
+        // Stationary: wheels aren't rolling, no vehicle-induced aerodynamic wind
+        tireWeight = 0.0;
+        windWeight = isEv ? 0.20 : 0.05;
+        engineWeight = isEv ? 0.80 : 1.50;
+      } else {
+        final rollingFactor =
+            math.pow(((speedMph - 1.5) / 28.5).clamp(0.05, 1.0), 0.75).toDouble();
+        final aeroFactor = speedMph <= 20.0
+            ? 0.08
+            : (0.08 +
+                0.92 *
+                    math.pow(((speedMph - 20.0) / 55.0).clamp(0.0, 1.0), 1.8));
+        final loadFactor = isEv
+            ? (0.65 + gForce.clamp(0.0, 0.6) * 2.4)
+            : (0.90 + gForce.clamp(0.0, 0.6) * 1.9);
+        tireWeight *= rollingFactor;
+        engineWeight *= loadFactor;
+        windWeight *= aeroFactor;
+      }
     }
 
-    final tireAdj = math.sqrt(math.max(tireEnergy, 1e-12)) * tireWeight;
-    final engineAdj = math.sqrt(math.max(engineEnergy, 1e-12)) * engineWeight;
-    final windAdj = math.sqrt(math.max(windEnergy, 1e-12)) * windWeight;
+    final tireAdj = math.sqrt(math.max(tireEnergy, 1e-15)) * tireWeight;
+    final engineAdj = math.sqrt(math.max(engineEnergy, 1e-15)) * engineWeight;
+    final windAdj = math.sqrt(math.max(windEnergy, 1e-15)) * windWeight;
     final bandSum = tireAdj + engineAdj + windAdj;
 
-    final breakdown = FrequencyBreakdown(
-      tireRoadPct: (tireAdj / bandSum) * 100.0,
-      enginePct: (engineAdj / bandSum) * 100.0,
-      windPct: (windAdj / bandSum) * 100.0,
-    );
+    final breakdown = bandSum > 1e-15
+        ? FrequencyBreakdown(
+            tireRoadPct: (tireAdj / bandSum) * 100.0,
+            enginePct: (engineAdj / bandSum) * 100.0,
+            windPct: (windAdj / bandSum) * 100.0,
+          )
+        : const FrequencyBreakdown(
+            tireRoadPct: 0.0,
+            enginePct: 100.0,
+            windPct: 0.0,
+          );
 
     double wetRoadConfidence = 0.0;
     if (speedMph != null && speedMph >= 20.0) {

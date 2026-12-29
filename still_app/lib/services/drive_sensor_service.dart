@@ -63,12 +63,16 @@ class DriveSensorController extends ChangeNotifier {
   int _manualVoiceWindows = 0;
   double _calibrationDb = 0.0;
   int _averagingWindowSeconds = 1;
+  String _powertrain = 'ICE';
 
   bool get isRecording => _isRecording;
   bool get isPaused => _isPaused;
   bool get audioInterrupted => _audioInterrupted;
   bool get isEffectivelyPaused => _isPaused || _audioInterrupted;
   String? get statusMessage => _statusMessage;
+  String get powertrain => _powertrain;
+  bool get isEv => _powertrain.toUpperCase() == 'EV';
+  bool get isHybrid => _powertrain.toUpperCase() == 'HYBRID';
   RoadType get roadType => _roadType;
   bool get isWet => _isWet;
   bool get acOn => _acOn;
@@ -199,13 +203,24 @@ class DriveSensorController extends ChangeNotifier {
     double calibrationDb = 0.0,
     int? averagingWindowSeconds,
   }) {
-    _calibrationDb = calibrationDb;
+    bool changed = false;
+    if (_calibrationDb != calibrationDb) {
+      _calibrationDb = calibrationDb;
+      changed = true;
+    }
+    if (_powertrain != car.powertrain) {
+      _powertrain = car.powertrain;
+      changed = true;
+    }
     if (averagingWindowSeconds != null &&
         (averagingWindowSeconds == 1 ||
             averagingWindowSeconds == 3 ||
-            averagingWindowSeconds == 5)) {
+            averagingWindowSeconds == 5) &&
+        _averagingWindowSeconds != averagingWindowSeconds) {
       _averagingWindowSeconds = averagingWindowSeconds;
+      changed = true;
     }
+    if (changed) notifyListeners();
   }
 
   Future<bool> start(
@@ -214,6 +229,7 @@ class DriveSensorController extends ChangeNotifier {
     int? averagingWindowSeconds,
   }) async {
     _calibrationDb = calibrationDb;
+    _powertrain = car.powertrain;
     if (averagingWindowSeconds != null &&
         (averagingWindowSeconds == 1 ||
             averagingWindowSeconds == 3 ||
@@ -520,6 +536,8 @@ class DriveSensorController extends ChangeNotifier {
                 speechMask257: speechMask,
                 speedMph: _currentSpeedMph,
                 gForce: _currentGForce,
+                isEv: isEv,
+                isHybrid: isHybrid,
               );
 
               final instantVoice = d.isSpeech || _manualVoiceWindows > 0;

@@ -138,6 +138,7 @@ class AndroidAutoBridge {
     final payload = <String, dynamic>{
       'activeCarId': activeCar?.id,
       'activeCarName': activeCar?.shortName ?? 'No Vehicle',
+      'isEv': activeCar?.isEv ?? false,
       'isRecording': controller.isRecording,
       'isPaused': controller.isPaused,
       'audioInterrupted': controller.audioInterrupted,

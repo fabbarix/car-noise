@@ -16,6 +16,7 @@ data class AutoTelemetryState(
     val engineConnected: Boolean = false,
     val activeCarId: String? = null,
     val activeCarName: String = "No Vehicle",
+    val isEv: Boolean = false,
     val isRecording: Boolean = false,
     val isPaused: Boolean = false,
     val audioInterrupted: Boolean = false,

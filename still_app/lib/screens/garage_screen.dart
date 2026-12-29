@@ -6,16 +6,24 @@ import '../theme/still_theme.dart';
 import '../widgets/editorial_widgets.dart';
 import 'session_detail_screen.dart';
 
-/// Opens the modal bottom sheet to create a new vehicle profile.
+/// Opens the modal bottom sheet to create or edit a vehicle profile.
 Future<CarProfile?> showAddCarDialog(
   BuildContext context,
   StillStore store, {
   bool isFirstCar = false,
+  CarProfile? existingCar,
 }) {
-  final yearCtrl = TextEditingController(text: '2025');
-  final modelCtrl = TextEditingController();
-  final notesCtrl = TextEditingController();
-  String powertrain = 'Hybrid';
+  final isEditing = existingCar != null;
+  final yearCtrl = TextEditingController(
+    text: isEditing ? '${existingCar.year}' : '2025',
+  );
+  final modelCtrl = TextEditingController(
+    text: isEditing ? existingCar.makeModel : '',
+  );
+  final notesCtrl = TextEditingController(
+    text: isEditing ? existingCar.editorialNote : '',
+  );
+  String powertrain = isEditing ? existingCar.powertrain : 'EV';
 
   return showModalBottomSheet<CarProfile>(
     context: context,
@@ -41,12 +49,14 @@ Future<CarProfile?> showAddCarDialog(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    isFirstCar
-                        ? 'ADD YOUR FIRST VEHICLE'
-                        : 'ADD VEHICLE PROFILE',
+                    isEditing
+                        ? 'EDIT VEHICLE PROFILE'
+                        : (isFirstCar
+                            ? 'ADD YOUR FIRST VEHICLE'
+                            : 'ADD VEHICLE PROFILE'),
                     style: StillTheme.sectionTitle(),
                   ),
-                  if (isFirstCar) ...[
+                  if (isFirstCar && !isEditing) ...[
                     const SizedBox(height: 4),
                     const Text(
                       'Create a vehicle profile to start measuring cabin noise.',
@@ -75,7 +85,7 @@ Future<CarProfile?> showAddCarDialog(
                       Expanded(
                         child: TextField(
                           controller: modelCtrl,
-                          autofocus: isFirstCar,
+                          autofocus: isFirstCar && !isEditing,
                           decoration: const InputDecoration(
                             labelText: 'Make & Model (e.g. BMW i4 eDrive40)',
                             border: OutlineInputBorder(),
@@ -93,11 +103,21 @@ Future<CarProfile?> showAddCarDialog(
                     children: ['EV', 'Hybrid', 'Turbo', 'ICE'].map((pt) {
                       final active = powertrain == pt;
                       return ChoiceChip(
-                        label: Text(pt),
+                        label: Text(pt == 'EV' ? '⚡ EV' : pt),
                         selected: active,
                         onSelected: (_) => setModalState(() => powertrain = pt),
                       );
                     }).toList(),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    powertrain == 'EV'
+                        ? 'Uses EV acoustic model: tracks high-frequency motor/inverter whine and assigns low-frequency road rumble to tires.'
+                        : 'Uses ICE/Hybrid acoustic model: tracks engine firing orders and load alongside tire and wind noise.',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: StillColors.inkSecondary,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -113,13 +133,29 @@ Future<CarProfile?> showAddCarDialog(
                     onPressed: () async {
                       if (modelCtrl.text.trim().isEmpty) return;
                       final year = int.tryParse(yearCtrl.text.trim()) ?? 2025;
-                      final created = await store.addCar(
-                        year: year,
-                        makeModel: modelCtrl.text.trim(),
-                        powertrain: powertrain,
-                        notes: notesCtrl.text.trim(),
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx, created);
+                      if (isEditing) {
+                        await store.updateCar(
+                          carId: existingCar.id,
+                          year: year,
+                          makeModel: modelCtrl.text.trim(),
+                          powertrain: powertrain,
+                          notes: notesCtrl.text.trim(),
+                        );
+                        if (ctx.mounted) {
+                          final updated = store.cars
+                              .where((c) => c.id == existingCar.id)
+                              .firstOrNull;
+                          Navigator.pop(ctx, updated);
+                        }
+                      } else {
+                        final created = await store.addCar(
+                          year: year,
+                          makeModel: modelCtrl.text.trim(),
+                          powertrain: powertrain,
+                          notes: notesCtrl.text.trim(),
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx, created);
+                      }
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: StillColors.ink,
@@ -129,9 +165,9 @@ Future<CarProfile?> showAddCarDialog(
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    child: const Text(
-                      'Create Car Profile',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    child: Text(
+                      isEditing ? 'Save Changes' : 'Create Car Profile',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
                 ],
@@ -500,7 +536,7 @@ class GarageScreen extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '${car.powertrain} · ${car.sessionCount} drives logged',
+                              '${car.isEv ? '⚡ EV' : car.powertrain} · ${car.sessionCount} drives logged',
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 color: StillColors.inkSecondary,
@@ -617,6 +653,16 @@ class GarageScreen extends StatelessWidget {
                         ),
                       ),
                       Container(width: 1, height: 18, color: StillColors.hairline),
+                      IconButton(
+                        tooltip: 'Edit vehicle / EV setting',
+                        onPressed: () => showAddCarDialog(
+                          context,
+                          store,
+                          existingCar: car,
+                        ),
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        color: StillColors.inkSecondary,
+                      ),
                       IconButton(
                         tooltip: 'Erase collected data',
                         onPressed: (car.sessionCount > 0 ||
