@@ -322,6 +322,25 @@ void main() {
       );
       expect(hwyWind.first.breakdown.windPct, greaterThan(35.0));
     });
+
+    test('SoundAnchor computes linear Sones, loudness/energy ratios, harshness, and comfort score', () {
+      expect(SoundAnchor.dbToSones(40.0), closeTo(1.0, 0.01));
+      expect(SoundAnchor.dbToSones(60.0), closeTo(4.0, 0.01));
+      expect(SoundAnchor.dbToSones(70.0), closeTo(8.0, 0.01));
+      expect(SoundAnchor.loudnessRatio(10.0), closeTo(2.0, 0.01));
+      expect(SoundAnchor.loudnessRatio(5.0), closeTo(1.414, 0.01));
+      expect(SoundAnchor.energyRatio(5.0), closeTo(3.162, 0.01));
+
+      const smooth = PsychoacousticMetrics(tonality: 0.05, sharpness: 0.7, impulsiveness: 1.0);
+      const harsh = PsychoacousticMetrics(tonality: 0.45, sharpness: 2.0, impulsiveness: 7.0);
+      expect(SoundAnchor.harshnessScore(harsh), greaterThan(SoundAnchor.harshnessScore(smooth) + 40.0));
+      expect(
+        SoundAnchor.comfortScore(dbA: 62.0, psycho: smooth),
+        greaterThan(SoundAnchor.comfortScore(dbA: 62.0, psycho: harsh)),
+      );
+      expect(SoundAnchor.comfortQuadrantLabel(4.0, 20.0), 'Library-Calm');
+      expect(SoundAnchor.comfortQuadrantLabel(9.0, 70.0), 'Fatiguing');
+    });
   });
 
   group('DriveSensorController auto road & wet tagging', () {
@@ -807,10 +826,22 @@ void main() {
 
     expect(find.text('ROAD SURFACE (ONE-TAP)'), findsOneWidget);
 
-    // Switch to Compare tab
+    // Switch to Compare tab and verify all 4 sub-tabs
     await tester.tap(find.text('COMPARE'));
     await tester.pumpAndSettle();
-    expect(find.text('QUIETNESS INDEX LEADERBOARD'), findsOneWidget);
+    expect(find.text('PERCEIVED LOUDNESS RANKING'), findsOneWidget);
+
+    await tester.tap(find.text('Comfort Map'));
+    await tester.pumpAndSettle();
+    expect(find.text('LOUDNESS VS. HARSHNESS MAP'), findsOneWidget);
+
+    await tester.tap(find.text('Psycho'));
+    await tester.pumpAndSettle();
+    expect(find.text('PSYCHOACOUSTIC COMFORT SCORE'), findsOneWidget);
+
+    await tester.tap(find.text('Mix'));
+    await tester.pumpAndSettle();
+    expect(find.text('ACCELERATION DELTA MATRIX'), findsOneWidget);
 
     // Switch to Garage tab and confirm created car is present
     await tester.tap(find.text('GARAGE'));

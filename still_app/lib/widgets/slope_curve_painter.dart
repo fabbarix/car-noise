@@ -4,6 +4,7 @@ import '../models/car_profile.dart';
 import '../theme/still_theme.dart';
 
 /// Scrubbable Multi-Car Speed Slope Curve Painter for Compare Screen.
+/// Supports both logarithmic dB(A) and linear Perceived Loudness (Sones) Y-axes.
 class SlopeCurvePainter extends CustomPainter {
   SlopeCurvePainter({
     required this.cars,
@@ -11,6 +12,7 @@ class SlopeCurvePainter extends CustomPainter {
     required this.accelState,
     required this.inspectSpeedMph,
     required this.unit,
+    this.useSones = false,
   });
 
   final List<CarProfile> cars;
@@ -18,11 +20,14 @@ class SlopeCurvePainter extends CustomPainter {
   final AccelState accelState;
   final double inspectSpeedMph;
   final SpeedUnit unit;
+  final bool useSones;
 
   static const double minSpeed = 0.0;
   static const double maxSpeed = 85.0;
   static const double minDb = 40.0;
   static const double maxDb = 84.0;
+  static const double minSones = 1.0;
+  static const double maxSones = 18.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -42,20 +47,37 @@ class SlopeCurvePainter extends CustomPainter {
       ..color = StillColors.hairline
       ..strokeWidth = 1;
 
-    // Horizontal dB gridlines (45, 55, 65, 75)
-    for (final db in [45.0, 55.0, 65.0, 75.0]) {
-      final y = _yForDb(db, chartRect);
-      canvas.drawLine(
-        Offset(chartRect.left, y),
-        Offset(chartRect.right, y),
-        gridPaint,
-      );
-      _drawLabel(
-        canvas,
-        db.toStringAsFixed(0),
-        Offset(2, y - 6),
-        StillColors.inkMuted,
-      );
+    // Horizontal gridlines (either linear Sones or logarithmic dB(A))
+    if (useSones) {
+      for (final sone in [2.0, 4.0, 8.0, 12.0, 16.0]) {
+        final y = _yForSones(sone, chartRect);
+        canvas.drawLine(
+          Offset(chartRect.left, y),
+          Offset(chartRect.right, y),
+          gridPaint,
+        );
+        _drawLabel(
+          canvas,
+          '${sone.toStringAsFixed(0)}s',
+          Offset(2, y - 6),
+          StillColors.inkMuted,
+        );
+      }
+    } else {
+      for (final db in [45.0, 55.0, 65.0, 75.0]) {
+        final y = _yForDb(db, chartRect);
+        canvas.drawLine(
+          Offset(chartRect.left, y),
+          Offset(chartRect.right, y),
+          gridPaint,
+        );
+        _drawLabel(
+          canvas,
+          db.toStringAsFixed(0),
+          Offset(2, y - 6),
+          StillColors.inkMuted,
+        );
+      }
     }
 
     // Vertical speed ticks (0, 30, 50, 70, 85 mph)
@@ -156,7 +178,15 @@ class SlopeCurvePainter extends CustomPainter {
   }
 
   double _yForDb(double db, Rect rect) {
+    if (useSones) {
+      return _yForSones(SoundAnchor.dbToSones(db), rect);
+    }
     final t = ((db - minDb) / (maxDb - minDb)).clamp(0.0, 1.0);
+    return rect.bottom - t * rect.height;
+  }
+
+  double _yForSones(double sones, Rect rect) {
+    final t = ((sones - minSones) / (maxSones - minSones)).clamp(0.0, 1.0);
     return rect.bottom - t * rect.height;
   }
 

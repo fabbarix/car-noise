@@ -76,6 +76,58 @@ class SoundAnchor {
     final raw = 100.0 - ((db - 46.0) * 2.35);
     return raw.clamp(10, 99).round();
   }
+
+  /// Stevens' power-law / ISO 532B perceptual loudness approximation in Sones.
+  /// 40 dB ≈ 1.0 Sone; every +10 dB doubles perceived loudness (60 dB = 4.0, 70 dB = 8.0).
+  static double dbToSones(double dbA) {
+    return math.pow(2.0, (dbA - 40.0) / 10.0).toDouble().clamp(0.5, 32.0);
+  }
+
+  /// Perceived loudness multiplier for a given dB difference (+10 dB = 2.0x, +5 dB ≈ 1.41x).
+  static double loudnessRatio(double deltaDb) {
+    return math.pow(2.0, deltaDb / 10.0).toDouble();
+  }
+
+  /// Acoustic energy / intensity ratio for a given dB difference (+3 dB = 2.0x, +10 dB = 10.0x).
+  static double energyRatio(double deltaDb) {
+    return math.pow(10.0, deltaDb / 10.0).toDouble();
+  }
+
+  /// 0–100 perceived harshness combining Sharpness (hiss), Tonality (whine/drone),
+  /// and Impulsiveness (bumps/roughness). Higher = more irritating/fatiguing.
+  static double harshnessScore(PsychoacousticMetrics p) {
+    final sharpPart = ((p.sharpness - 0.5) / 1.7).clamp(0.0, 1.0) * 40.0;
+    final tonalPart = (p.tonality / 0.55).clamp(0.0, 1.0) * 32.0;
+    final impPart = (p.impulsiveness / 8.0).clamp(0.0, 1.0) * 28.0;
+    return (sharpPart + tonalPart + impPart).clamp(0.0, 100.0);
+  }
+
+  /// Zwicker-inspired 0–100 Cabin Comfort Score weighting linear Sone loudness (65%)
+  /// plus Warmth (15%), Calmness/non-tonality (10%), and Smoothness (10%).
+  static int comfortScore({
+    required double dbA,
+    PsychoacousticMetrics? psycho,
+  }) {
+    final sones = dbToSones(dbA);
+    // 1.5 Sones (~46 dB) -> 100, 14 Sones (~78 dB) -> 10
+    final quietness = (100.0 - ((sones - 1.5) / 12.5) * 90.0).clamp(10.0, 100.0);
+    if (psycho == null) return quietness.round();
+    final warmth = (100.0 - ((psycho.sharpness - 0.5) / 1.7).clamp(0.0, 1.0) * 100.0);
+    final calmness = (100.0 - (psycho.tonality / 0.55).clamp(0.0, 1.0) * 100.0);
+    final smoothness = (100.0 - (psycho.impulsiveness / 8.0).clamp(0.0, 1.0) * 100.0);
+    final total = quietness * 0.65 + warmth * 0.15 + calmness * 0.10 + smoothness * 0.10;
+    return total.clamp(10.0, 99.0).round();
+  }
+
+  /// Quadrant label for the 2D Loudness (Sones) vs Harshness (0–100) Comfort Map.
+  static String comfortQuadrantLabel(double sones, double harshness) {
+    final quiet = sones <= 6.0; // <= ~66 dB(A)
+    final smooth = harshness <= 45.0;
+    if (quiet && smooth) return 'Library-Calm';
+    if (quiet && !smooth) return 'Quiet · Sharp/Whiny';
+    if (!quiet && smooth) return 'Loud · Warm';
+    return 'Fatiguing';
+  }
 }
 
 class FrequencyBreakdown {
