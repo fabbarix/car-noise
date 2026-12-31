@@ -1,7 +1,9 @@
 package net.wedjaa.car_noise.auto
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import org.json.JSONArray
 import java.util.concurrent.CopyOnWriteArrayList
 
 data class AutoCarItem(
@@ -53,6 +55,7 @@ object CarNoiseAutoBridge {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    private val pendingCommands = CopyOnWriteArrayList<Pair<String, String?>>()
 
     @Volatile
     var state: AutoTelemetryState = AutoTelemetryState()
@@ -69,8 +72,76 @@ object CarNoiseAutoBridge {
         listeners.remove(listener)
     }
 
+    /**
+     * Reads saved Garage vehicles directly from FlutterSharedPreferences so Android Auto
+     * can display the vehicle list immediately on cold launch before Dart finishes booting.
+     */
+    fun primeFromPrefs(context: Context) {
+        if (state.engineConnected || state.cars.isNotEmpty()) return
+        try {
+            val prefs = context.getSharedPreferences(
+                "FlutterSharedPreferences",
+                Context.MODE_PRIVATE,
+            )
+            val raw = prefs.getString("flutter.still_cars_v1", null) ?: return
+            val arr = JSONArray(raw)
+            val parsed = mutableListOf<AutoCarItem>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "")
+                if (id.isEmpty()) continue
+                val year = obj.optInt("year", 0)
+                val makeModel = obj.optString("makeModel", "")
+                val shortName = obj.optString("shortName", makeModel)
+                val powertrain = obj.optString("powertrain", "")
+                val sessions = obj.optInt("sessionCount", 0)
+                val fullName = if (year > 0) "$year $makeModel".trim() else makeModel
+                val subtitle = listOfNotNull(
+                    powertrain.takeIf { it.isNotBlank() },
+                    if (sessions > 0) "$sessions drives logged" else "Ready to record",
+                ).joinToString(" · ")
+                parsed.add(
+                    AutoCarItem(
+                        id = id,
+                        fullName = fullName,
+                        shortName = shortName,
+                        subtitle = subtitle,
+                        isActive = i == 0,
+                    ),
+                )
+            }
+            if (parsed.isNotEmpty() && !state.engineConnected) {
+                val first = parsed.first()
+                state = state.copy(
+                    activeCarId = first.id,
+                    activeCarName = first.shortName,
+                    isEv = first.subtitle.startsWith("EV"),
+                    cars = parsed,
+                )
+                notifyListeners()
+            }
+        } catch (_: Throwable) {
+            // Best-effort instant cache; FlutterEngine will push authoritative state shortly
+        }
+    }
+
     fun updateState(newState: AutoTelemetryState) {
+        val wasConnected = state.engineConnected
         state = newState
+        if (!wasConnected && newState.engineConnected && pendingCommands.isNotEmpty()) {
+            val toFlush = pendingCommands.toList()
+            pendingCommands.clear()
+            mainHandler.post {
+                val handler = commandHandler ?: return@post
+                for ((cmd, arg) in toFlush) {
+                    handler.invoke(cmd, arg)
+                }
+            }
+        }
+        notifyListeners()
+    }
+
+    private fun notifyListeners() {
         mainHandler.post {
             for (listener in listeners) {
                 listener()
@@ -79,7 +150,12 @@ object CarNoiseAutoBridge {
     }
 
     fun sendCommand(command: String, arg: String? = null): Boolean {
-        val handler = commandHandler ?: return false
+        val handler = commandHandler
+        if (handler == null || !state.engineConnected) {
+            // Queue command so it runs automatically the moment the headless FlutterEngine finishes booting
+            pendingCommands.add(command to arg)
+            return true
+        }
         mainHandler.post {
             handler.invoke(command, arg)
         }

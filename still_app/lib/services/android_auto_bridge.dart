@@ -110,6 +110,7 @@ class AndroidAutoBridge {
 
   Future<void> _pushState() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (!store.isLoaded) return;
     final activeCar = store.activeDriveCar;
     final unit = store.speedUnit;
     final speedVal = unit.convertFromMph(controller.currentSpeedMph).round();

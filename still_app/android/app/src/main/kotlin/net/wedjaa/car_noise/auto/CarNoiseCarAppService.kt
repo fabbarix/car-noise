@@ -26,6 +26,12 @@ import androidx.lifecycle.LifecycleOwner
 import java.util.Locale
 
 class CarNoiseCarAppService : CarAppService() {
+    override fun onCreate() {
+        super.onCreate()
+        // Boot headless FlutterEngine immediately so Garage & controls work without opening the phone app
+        CarNoiseEngineHost.ensureEngineAsync(applicationContext)
+    }
+
     override fun createHostValidator(): HostValidator {
         return if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
@@ -40,7 +46,10 @@ class CarNoiseCarAppService : CarAppService() {
 }
 
 class CarNoiseSession : Session() {
-    override fun onCreateScreen(intent: Intent): Screen = CarNoiseMainScreen(carContext)
+    override fun onCreateScreen(intent: Intent): Screen {
+        CarNoiseEngineHost.ensureEngineAsync(carContext.applicationContext)
+        return CarNoiseMainScreen(carContext)
+    }
 }
 
 /**
@@ -111,7 +120,7 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
             s.isRecording && s.audioInterrupted -> "Paused · Announcement"
             s.isRecording && s.isPaused -> "Paused · ${s.elapsedFormatted}"
             s.hasReading -> String.format(Locale.US, "%.1f dB(A) · IDX %d", s.currentDb, s.quietnessIndex)
-            !s.engineConnected -> "Open Car Noise on phone"
+            !s.engineConnected && s.cars.isEmpty() -> "Starting Car Noise…"
             else -> "Standby · ${s.activeCarName}"
         }
         val roadTag = if (s.autoRoad) "${s.roadLabel} (Auto)" else s.roadLabel
@@ -264,10 +273,40 @@ class CarNoiseMainScreen(carContext: CarContext) : Screen(carContext), DefaultLi
 
 /**
  * Companion ListTemplate screen for switching active vehicles and comparing Garage stats.
+ * Subscribes to [CarNoiseAutoBridge] so cold-launched Garage lists populate automatically.
  */
-class CarNoiseGarageScreen(carContext: CarContext) : Screen(carContext) {
+class CarNoiseGarageScreen(carContext: CarContext) : Screen(carContext), DefaultLifecycleObserver {
+    private var lastCarsSignature: String? = null
+
+    private fun carsSignature(cars: List<AutoCarItem>): String =
+        cars.joinToString("|") { "${it.id}:${it.isActive}:${it.fullName}:${it.subtitle}" }
+
+    private val bridgeListener: () -> Unit = {
+        val sig = carsSignature(CarNoiseAutoBridge.state.cars)
+        if (sig != lastCarsSignature) {
+            lastCarsSignature = sig
+            invalidate()
+        }
+    }
+
+    init {
+        lifecycle.addObserver(this)
+    }
+
+    override fun onStart(owner: LifecycleOwner) {
+        CarNoiseEngineHost.ensureEngineAsync(carContext.applicationContext)
+        CarNoiseAutoBridge.addListener(bridgeListener)
+        lastCarsSignature = carsSignature(CarNoiseAutoBridge.state.cars)
+        invalidate()
+    }
+
+    override fun onStop(owner: LifecycleOwner) {
+        CarNoiseAutoBridge.removeListener(bridgeListener)
+    }
+
     override fun onGetTemplate(): Template {
         val cars = CarNoiseAutoBridge.state.cars
+        lastCarsSignature = carsSignature(cars)
         val listBuilder = ItemList.Builder()
             .setNoItemsMessage("No vehicles in Garage yet. Add one on your phone.")
 
@@ -280,6 +319,11 @@ class CarNoiseGarageScreen(carContext: CarContext) : Screen(carContext) {
                     .addText(car.subtitle)
                     .setOnClickListener {
                         CarNoiseAutoBridge.sendCommand("selectCar", car.id)
+                        CarToast.makeText(
+                            carContext,
+                            "Selected ${car.shortName}",
+                            CarToast.LENGTH_SHORT,
+                        ).show()
                         screenManager.pop()
                     }
                     .build()
